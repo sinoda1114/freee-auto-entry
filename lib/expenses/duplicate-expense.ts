@@ -14,6 +14,13 @@ export function descriptionAsTextInput(description: string): string {
   return description.replace(/[\r\n]/g, "");
 }
 
+export function descriptionAfterDuplicateCheck(
+  current: string,
+  submitted: string,
+): string {
+  return descriptionAsTextInput(current) === submitted ? submitted : current;
+}
+
 /** 前後の空白を除き、中身が空なら摘要なし（null）にする。 */
 export function normalizeExpenseDescription(
   description: string | null | undefined,

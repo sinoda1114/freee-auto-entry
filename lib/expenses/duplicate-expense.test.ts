@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  descriptionAfterDuplicateCheck,
   descriptionAsTextInput,
   expenseIdentityFromDeal,
   findDuplicateExpense,
@@ -18,6 +19,15 @@ describe("descriptionAsTextInput", () => {
   it("removes line breaks before the description is compared", () => {
     expect(descriptionAsTextInput("サンプル\r\n文具")).toBe("サンプル文具");
     expect(descriptionAsTextInput("サンプル文具")).toBe("サンプル文具");
+  });
+
+  it("keeps a description edited while the check is in flight", () => {
+    expect(descriptionAfterDuplicateCheck("サンプル\n文具", "サンプル文具")).toBe(
+      "サンプル文具",
+    );
+    expect(descriptionAfterDuplicateCheck("訂正後", "サンプル文具")).toBe(
+      "訂正後",
+    );
   });
 });
 

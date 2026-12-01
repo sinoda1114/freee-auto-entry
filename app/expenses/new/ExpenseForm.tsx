@@ -36,6 +36,7 @@ import {
 } from "@/lib/expenses/account-item-prefs";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
 import {
+  descriptionAfterDuplicateCheck,
   descriptionAsTextInput,
   isSameExpense,
 } from "@/lib/expenses/duplicate-expense";
@@ -326,7 +327,12 @@ export function ExpenseForm({
       const sameCompany = companyEpochRef.current === submittedEpoch;
       if (result.status === "duplicate") {
         if (sameCompany) {
-          setDescription(String(formData.get("description") ?? ""));
+          const submittedDescription = String(
+            formData.get("description") ?? "",
+          );
+          setDescription((current) =>
+            descriptionAfterDuplicateCheck(current, submittedDescription),
+          );
           setState(result);
         }
         return;
@@ -387,6 +393,9 @@ export function ExpenseForm({
   }
 
   function submitDespiteDuplicate() {
+    if (isOcrPending) {
+      return;
+    }
     const form = formRef.current;
     if (!form) {
       return;
@@ -833,7 +842,7 @@ export function ExpenseForm({
             </button>
             <button
               type="button"
-              disabled={isPending}
+              disabled={isPending || isOcrPending}
               onClick={submitDespiteDuplicate}
               className="rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
             >
