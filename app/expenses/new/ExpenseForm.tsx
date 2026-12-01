@@ -35,6 +35,11 @@ import {
   toggleFavoriteAccountItemId,
 } from "@/lib/expenses/account-item-prefs";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
+import {
+  descriptionAfterDuplicateCheck,
+  descriptionAsTextInput,
+  isSameExpense,
+} from "@/lib/expenses/duplicate-expense";
 
 const initialState: ExpenseFormState = { status: "idle" };
 
@@ -78,6 +83,7 @@ export function ExpenseForm({
   const [isDragging, setIsDragging] = useState(false);
   const [recentIds, setRecentIds] = useState<number[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+  const accountMenuOpenRef = useRef(false);
 
   const companyEpochRef = useRef(0);
   const ocrRequestIdRef = useRef(0);
@@ -89,6 +95,7 @@ export function ExpenseForm({
   }, [companyId]);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const selectedFileRef = useRef<File | null>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const dragDepthRef = useRef(0);
@@ -98,25 +105,6 @@ export function ExpenseForm({
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
-
-  useEffect(() => {
-    // SSR と初回 HTML を一致させ、マウント後だけ localStorage を読む。
-    // 会社が変わったあとの入力・成功表示は、遅れて返る登録完了では消さない。
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only prefs hydration
-    setRecentIds(loadRecentAccountItemIds(companyId));
-    setFavoriteIds(loadFavoriteAccountItemIds(companyId));
-    setLastSuccessDealId(null);
-    setState(initialState);
-    resetFormFields();
-  }, [companyId]);
-
-  const favoriteItems = resolveAccountItemsByIds(accountItems, favoriteIds);
-  const recentItems = resolveAccountItemsByIds(
-    accountItems,
-    recentIds.filter((id) => !favoriteIds.includes(id)),
-  );
-  const selectedIsFavorite =
-    accountItemId !== "" && favoriteIds.includes(Number(accountItemId));
 
   function resetFormFields() {
     selectedFileRef.current = null;
@@ -138,6 +126,25 @@ export function ExpenseForm({
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (galleryInputRef.current) galleryInputRef.current.value = "";
   }
+
+  useEffect(() => {
+    // SSR と初回 HTML を一致させ、マウント後だけ localStorage を読む。
+    // 会社が変わったあとの入力・成功表示は、遅れて返る登録完了では消さない。
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only prefs hydration
+    setRecentIds(loadRecentAccountItemIds(companyId));
+    setFavoriteIds(loadFavoriteAccountItemIds(companyId));
+    setLastSuccessDealId(null);
+    setState(initialState);
+    resetFormFields();
+  }, [companyId]);
+
+  const favoriteItems = resolveAccountItemsByIds(accountItems, favoriteIds);
+  const recentItems = resolveAccountItemsByIds(
+    accountItems,
+    recentIds.filter((id) => !favoriteIds.includes(id)),
+  );
+  const selectedIsFavorite =
+    accountItemId !== "" && favoriteIds.includes(Number(accountItemId));
 
   function handleAccountItemChange(value: string) {
     setAccountItemId(value);
@@ -318,6 +325,18 @@ export function ExpenseForm({
     startSubmitTransition(async () => {
       const result = await createExpenseAction(state, formData);
       const sameCompany = companyEpochRef.current === submittedEpoch;
+      if (result.status === "duplicate") {
+        if (sameCompany) {
+          const submittedDescription = String(
+            formData.get("description") ?? "",
+          );
+          setDescription((current) =>
+            descriptionAfterDuplicateCheck(current, submittedDescription),
+          );
+          setState(result);
+        }
+        return;
+      }
       if (!sameCompany) {
         if (result.status === "success" && result.dealId) {
           if (
@@ -340,7 +359,10 @@ export function ExpenseForm({
       }
       setState(result);
       if (result.status === "success" && result.dealId) {
-        if (Number.isFinite(submittedAccountItemId) && submittedAccountItemId > 0) {
+        if (
+          Number.isFinite(submittedAccountItemId) &&
+          submittedAccountItemId > 0
+        ) {
           setRecentIds(
             recordRecentAccountItemId(
               submittedCompanyId,
@@ -370,8 +392,46 @@ export function ExpenseForm({
     });
   }
 
+  function submitDespiteDuplicate() {
+    if (isOcrPending) {
+      return;
+    }
+    const form = formRef.current;
+    if (!form) {
+      return;
+    }
+    const formData = new FormData(form);
+    formData.set("confirmDuplicate", "1");
+    handleSubmit(formData);
+  }
+
+  function ignoreClosedAccountClear(): boolean {
+    return accountItemId !== "" && !accountMenuOpenRef.current;
+  }
+
+  const duplicateVisible =
+    state.status === "duplicate" &&
+    state.duplicateOf != null &&
+    isSameExpense(
+      {
+        issueDate,
+        amount: Number(amount),
+        accountItemId: Number(accountItemId),
+        description: descriptionAsTextInput(description),
+      },
+      state.duplicateOf,
+    );
+
   return (
-    <form action={handleSubmit} className="flex flex-col gap-4">
+    <form
+      ref={formRef}
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        handleSubmit(new FormData(event.currentTarget));
+      }}
+      className="flex flex-col gap-4"
+    >
       {lastSuccessDealId ? (
         <div
           ref={successRef}
@@ -644,14 +704,30 @@ export function ExpenseForm({
               placeholder="科目名で検索"
               selectedKey={accountItemId || null}
               inputValue={accountInputValue}
+              onOpenChange={(open) => {
+                accountMenuOpenRef.current = open;
+              }}
+              onClear={() => {
+                handleAccountItemChange("");
+              }}
               onInputChange={(value) => {
+                if (value === "" && ignoreClosedAccountClear()) {
+                  return;
+                }
                 setAccountInputValue(value);
                 if (!value) {
                   setAccountItemId("");
                 }
               }}
               onSelectionChange={(key) => {
-                handleAccountItemChange(key?.toString() ?? "");
+                if (key == null) {
+                  if (ignoreClosedAccountClear()) {
+                    return;
+                  }
+                  handleAccountItemChange("");
+                  return;
+                }
+                handleAccountItemChange(key.toString());
               }}
               isRequired
               size="sm"
@@ -747,6 +823,37 @@ export function ExpenseForm({
         />
       </label>
 
+      {duplicateVisible ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40"
+        >
+          <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+            同じ内容の経費が既にあります
+          </p>
+          <p className="text-sm text-amber-950 dark:text-amber-100">
+            発生日、金額、勘定科目、摘要が同じ登録があります。このまま登録すると、同じ経費がもう1件増えます。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => setState(initialState)}
+              className="rounded-full border border-amber-400 px-4 py-2 text-sm text-amber-950 disabled:opacity-50 dark:border-amber-700 dark:text-amber-100"
+            >
+              やめる
+            </button>
+            <button
+              type="button"
+              disabled={isPending || isOcrPending}
+              onClick={submitDespiteDuplicate}
+              className="rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+            >
+              それでも登録する
+            </button>
+          </div>
+        </div>
+      ) : null}
       <p className="text-sm font-medium text-[var(--freee-text)]">
         登録すると、出金元口座は役員資金で決済します。
       </p>

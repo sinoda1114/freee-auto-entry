@@ -7,17 +7,24 @@ import {
   getAccountItems,
   getTaxCodes,
 } from "@/lib/freee/accounting";
+import {
+  findDuplicateExpense,
+  normalizeExpenseDescription,
+  type ExpenseIdentity,
+} from "@/lib/expenses/duplicate-expense";
 import { resolveOfficerFundsPayment } from "@/lib/expenses/officer-funds";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
+import { listExpenseIdentitiesOnDate } from "@/lib/freee/expense-duplicates";
 import { getAppMemoTagId } from "@/lib/freee/memo-tag";
 import { uploadReceipt } from "@/lib/freee/receipts";
 import { getValidFreeeAuth } from "@/lib/freee/session-client";
 
 export interface ExpenseFormState {
-  status: "idle" | "success" | "error";
+  status: "idle" | "success" | "error" | "duplicate";
   message?: string;
   dealId?: number;
   registeredExpense?: RecentExpenseRow;
+  duplicateOf?: ExpenseIdentity;
 }
 
 export interface OcrActionResult {
@@ -81,7 +88,9 @@ export async function createExpenseAction(
   const accountItemId = Number(formData.get("accountItemId"));
   const taxCode = Number(formData.get("taxCode"));
   const amount = Number(formData.get("amount"));
-  const description = String(formData.get("description") ?? "");
+  const description = normalizeExpenseDescription(
+    String(formData.get("description") ?? ""),
+  );
   const receiptIdRaw = formData.get("receiptId");
   const receiptIds =
     receiptIdRaw && Number(receiptIdRaw) > 0
@@ -90,6 +99,37 @@ export async function createExpenseAction(
 
   if (!issueDate || !accountItemId || !taxCode || !amount) {
     return { status: "error", message: "発生日・勘定科目・税区分・金額を入力してください。" };
+  }
+
+  if (formData.get("confirmDuplicate") !== "1") {
+    let existing: ExpenseIdentity[] | null = null;
+    try {
+      existing = await listExpenseIdentitiesOnDate(auth, issueDate);
+    } catch {
+      existing = null;
+    }
+    if (
+      existing &&
+      findDuplicateExpense(
+        {
+          issueDate,
+          amount,
+          accountItemId,
+          description,
+        },
+        existing,
+      )
+    ) {
+      return {
+        status: "duplicate",
+        duplicateOf: {
+          issueDate,
+          amount,
+          accountItemId,
+          description,
+        },
+      };
+    }
   }
 
   try {
@@ -111,7 +151,7 @@ export async function createExpenseAction(
       accountItemId,
       taxCode,
       amount,
-      ...(description.trim() ? { description: description.trim() } : {}),
+      ...(description ? { description } : {}),
       memoTagIds: memoTagId ? [memoTagId] : undefined,
       receiptIds,
       payment: officerFunds.payment,
@@ -119,7 +159,6 @@ export async function createExpenseAction(
 
     revalidatePath("/expenses/new");
 
-    const trimmedDescription = description.trim();
     return {
       status: "success",
       dealId: deal.id,
@@ -128,7 +167,7 @@ export async function createExpenseAction(
         id: deal.id,
         issueDate,
         amount,
-        description: trimmedDescription || null,
+        description,
         accountItemName:
           accountItems.find((item) => item.id === accountItemId)?.name ?? null,
       },
