@@ -264,4 +264,32 @@ describe("ExpenseForm tax auto select", () => {
     });
     expect(screen.queryByText(/税区分が未選択/)).not.toBeInTheDocument();
   });
+
+  it("uses the form date when OCR has no receipt date", async () => {
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "success",
+      receiptId: 7,
+      ocrResult: {
+        issueDate: null,
+        amount: 800,
+        description: "広告",
+        accountItemName: "広告宣伝費",
+        taxName: null,
+      },
+    });
+    renderMixed();
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2018-05-01" },
+    });
+    pasteOn(
+      document.body,
+      clipboardWith(new File(["png"], "shot.png", { type: "image/png" })),
+    );
+
+    expect(await screen.findByDisplayValue("800")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("税区分")).toHaveValue("108");
+    });
+    expect(screen.getByLabelText("発生日")).toHaveValue("2018-05-01");
+  });
 });

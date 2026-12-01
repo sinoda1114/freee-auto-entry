@@ -150,12 +150,12 @@ export function validateOcrResult(
     const accountItem = accountItems.find(
       (item) => item.name === accountItemName,
     );
-    if (accountItem) {
+    if (accountItem && issueDate) {
       taxName =
         resolveSelectableTax(
           accountItem.defaultTaxCode,
           taxCodes,
-          issueDate ?? new Date().toISOString().slice(0, 10),
+          issueDate,
         )?.name ?? null;
     }
   }

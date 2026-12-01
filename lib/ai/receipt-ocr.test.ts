@@ -165,6 +165,23 @@ describe("validateOcrResult", () => {
     expect(result.taxName).toBeNull();
   });
 
+  it("発生日が無い税率なしコードは税区分名を埋めない", () => {
+    const result = validateOcrResult(
+      {
+        issueDate: "",
+        amount: 1000,
+        description: "test",
+        accountItemName: "会議費",
+        taxName: "",
+      },
+      [{ id: 2, name: "会議費", defaultTaxCode: 34 }],
+      [{ code: 136, name: "課対仕入10%" }],
+    );
+    expect(result.issueDate).toBeNull();
+    expect(result.accountItemName).toBe("会議費");
+    expect(result.taxName).toBeNull();
+  });
+
   it("税区分が空でも勘定科目のデフォルト税区分を埋める", () => {
     const result = validateOcrResult(
       {
