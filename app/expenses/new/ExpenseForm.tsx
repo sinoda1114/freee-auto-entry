@@ -205,7 +205,7 @@ export function ExpenseForm({
     if (nextTax) {
       setTaxCode(String(nextTax.code));
       filled.push("税区分");
-    } else if (matchedAccount) {
+    } else if (matchedAccount && String(matchedAccount.id) !== accountItemId) {
       setTaxCode("");
     }
 

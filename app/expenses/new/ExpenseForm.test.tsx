@@ -292,4 +292,62 @@ describe("ExpenseForm tax auto select", () => {
     });
     expect(screen.getByLabelText("発生日")).toHaveValue("2018-05-01");
   });
+
+  it("keeps a manually chosen tax when OCR reads the same account", async () => {
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "success",
+      receiptId: 8,
+      ocrResult: {
+        issueDate: null,
+        amount: 500,
+        description: "印紙",
+        accountItemName: "租税公課",
+        taxName: null,
+      },
+    });
+    renderMixed();
+    fireEvent.click(await screen.findByRole("button", { name: "租税公課" }));
+    fireEvent.change(screen.getByLabelText("税区分"), {
+      target: { value: "136" },
+    });
+
+    pasteOn(
+      document.body,
+      clipboardWith(new File(["png"], "shot.png", { type: "image/png" })),
+    );
+
+    expect(await screen.findByDisplayValue("500")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("税区分")).toHaveValue("136");
+    });
+    expect(screen.queryByText(/税区分が未選択/)).not.toBeInTheDocument();
+  });
+
+  it("clears the tax when OCR switches to an account with no tax", async () => {
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "success",
+      receiptId: 9,
+      ocrResult: {
+        issueDate: null,
+        amount: 500,
+        description: "印紙",
+        accountItemName: "租税公課",
+        taxName: null,
+      },
+    });
+    renderMixed();
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    expect(screen.getByLabelText("税区分")).toHaveValue("136");
+
+    pasteOn(
+      document.body,
+      clipboardWith(new File(["png"], "shot.png", { type: "image/png" })),
+    );
+
+    expect(await screen.findByDisplayValue("500")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("税区分")).toHaveValue("");
+    });
+    expect(screen.getByText(/税区分が未選択/)).toBeInTheDocument();
+  });
 });
