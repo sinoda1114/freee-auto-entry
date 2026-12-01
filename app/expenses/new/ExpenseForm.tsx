@@ -707,6 +707,9 @@ export function ExpenseForm({
               onOpenChange={(open) => {
                 accountMenuOpenRef.current = open;
               }}
+              onClear={() => {
+                handleAccountItemChange("");
+              }}
               onInputChange={(value) => {
                 if (value === "" && ignoreClosedAccountClear()) {
                   return;

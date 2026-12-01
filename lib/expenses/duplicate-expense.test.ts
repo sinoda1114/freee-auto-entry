@@ -92,6 +92,12 @@ describe("findDuplicateExpense", () => {
     ).toBeNull();
   });
 
+  it("matches when an existing description differs only by a line break", () => {
+    expect(
+      findDuplicateExpense(base, [{ ...base, description: "サンプル\r\n文具" }]),
+    ).toEqual({ ...base, description: "サンプル\r\n文具" });
+  });
+
   it("matches a description that differs only by surrounding spaces", () => {
     expect(
       findDuplicateExpense({ ...base, description: "  サンプル文具\n" }, [

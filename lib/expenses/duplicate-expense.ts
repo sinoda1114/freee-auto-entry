@@ -60,8 +60,12 @@ export function isSameExpense(
     candidate.issueDate === existing.issueDate &&
     candidate.amount === existing.amount &&
     candidate.accountItemId === existing.accountItemId &&
-    normalizeExpenseDescription(candidate.description) ===
-      normalizeExpenseDescription(existing.description)
+    normalizeExpenseDescription(
+      descriptionAsTextInput(candidate.description ?? ""),
+    ) ===
+      normalizeExpenseDescription(
+        descriptionAsTextInput(existing.description ?? ""),
+      )
   );
 }
 

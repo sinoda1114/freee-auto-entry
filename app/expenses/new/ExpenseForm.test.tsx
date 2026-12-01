@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen, waitFor } from "@/test/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExpenseForm } from "./ExpenseForm";
@@ -150,5 +151,34 @@ describe("ExpenseForm clipboard paste", () => {
 
     expect(notifyErrorMock).not.toHaveBeenCalled();
     expect(prepareMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("ExpenseForm account clear", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it("clears the selected account from the clear button", async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.click(screen.getByRole("combobox", { name: "勘定科目" }));
+    await user.click(await screen.findByRole("option", { name: "消耗品費" }));
+
+    const accountId = document.querySelector<HTMLInputElement>(
+      'input[name="accountItemId"]',
+    );
+    expect(accountId).toHaveValue("10");
+
+    const clear = document.querySelector<HTMLButtonElement>(
+      "button[data-visible='true']",
+    );
+    expect(clear).not.toBeNull();
+    await user.click(clear!);
+
+    expect(accountId).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "勘定科目" })).toHaveValue("");
   });
 });
