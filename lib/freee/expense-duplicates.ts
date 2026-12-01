@@ -84,7 +84,6 @@ export async function listExpenseIdentitiesOnDate(
     const response = await fetch(`${ACCOUNTING_API_BASE}/deals?${params}`, {
       headers: {
         Authorization: `Bearer ${auth.accessToken}`,
-        "Content-Type": "application/json",
       },
       cache: "no-store",
     });

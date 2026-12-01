@@ -51,6 +51,7 @@ describe("listExpenseIdentitiesOnDate", () => {
     expect(url).toContain("end_issue_date=2026-04-01");
     expect(url).toContain("company_id=11122591");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBeUndefined();
+    expect(fetchMock.mock.calls[0]?.[1]?.headers["Content-Type"]).toBeUndefined();
   });
 
   it("rejects a truncated scan instead of returning a partial list", async () => {
