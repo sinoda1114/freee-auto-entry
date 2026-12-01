@@ -146,4 +146,50 @@ test.describe("経費（領収書）E2E", () => {
     );
     await expect(description).toHaveValue("手入力の摘要");
   });
+
+  test("勘定科目を選ぶと税区分が入り、対応が無い科目は未選択と出る", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "expense.accountItems.recent.11040830",
+        JSON.stringify([1, 5, 4]),
+      );
+    });
+    await bootstrapE2ESession(page, {
+      companyId: E2E_SHINODA_IT_COMPANY_ID,
+    });
+    await page.goto("/expenses/new");
+    await expect(page.getByRole("heading", { name: "経費を登録" })).toBeVisible();
+
+    const recent = page.getByRole("group", { name: "最近使った" });
+    const tax = page.locator('select[name="taxCode"]');
+    await page.locator('input[name="issueDate"]').fill("2026-12-02");
+
+    await recent.getByRole("button", { name: "通信費" }).click();
+    await expect(tax).toHaveValue("136");
+    await expect(page.getByText("税区分が未選択です")).toHaveCount(0);
+
+    await recent.getByRole("button", { name: "広告宣伝費" }).click();
+    await expect(tax).toHaveValue("136");
+    await page.locator("form").screenshot({
+      path: "test-results/tax-auto-selected.png",
+    });
+
+    await page.locator('input[name="issueDate"]').fill("2018-05-01");
+    await recent.getByRole("button", { name: "広告宣伝費" }).click();
+    await expect(tax).toHaveValue("108");
+
+    await page.locator('input[name="issueDate"]').fill("2026-12-02");
+    await recent.getByRole("button", { name: "租税公課" }).click();
+    await expect(tax).toHaveValue("");
+    await expect(
+      page.getByText(
+        "税区分が未選択です。この勘定科目からは自動で入らないので、選んでください。",
+      ),
+    ).toBeVisible();
+    await page.locator("form").screenshot({
+      path: "test-results/tax-unselected.png",
+    });
+  });
 });

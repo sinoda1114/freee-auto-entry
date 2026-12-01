@@ -10,7 +10,11 @@ import {
   type DragEvent,
 } from "react";
 import { Autocomplete, AutocompleteItem, Button, Skeleton, Spinner } from "@heroui/react";
-import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
+import {
+  resolveSelectableTax,
+  type AccountItem,
+  type TaxCode,
+} from "@/lib/freee/accounting";
 import type { OcrResult } from "@/lib/ai/receipt-ocr";
 import { ProcessingStatus } from "@/app/components/ProcessingStatus";
 import {
@@ -150,12 +154,11 @@ export function ExpenseForm({
     setAccountItemId(value);
     const item = accountItems.find((i) => String(i.id) === value);
     setAccountInputValue(item?.name ?? "");
-    if (item) {
-      const defaultTax = taxCodes.find((t) => t.code === item.defaultTaxCode);
-      if (defaultTax) {
-        setTaxCode(String(defaultTax.code));
-      }
+    if (!item) {
+      return;
     }
+    const tax = resolveSelectableTax(item.defaultTaxCode, taxCodes, issueDate);
+    setTaxCode(tax ? String(tax.code) : "");
   }
 
   function applyOcrResult(ocr: OcrResult) {
@@ -185,20 +188,25 @@ export function ExpenseForm({
       filled.push("勘定科目");
     }
 
+    const taxIssueDate = ocr.issueDate ?? issueDate;
     let nextTax =
       ocr.taxName != null
         ? taxCodes.find((tax) => tax.name === ocr.taxName)
         : undefined;
 
     if (!nextTax && matchedAccount) {
-      nextTax = taxCodes.find(
-        (tax) => tax.code === matchedAccount.defaultTaxCode,
+      nextTax = resolveSelectableTax(
+        matchedAccount.defaultTaxCode,
+        taxCodes,
+        taxIssueDate,
       );
     }
 
     if (nextTax) {
       setTaxCode(String(nextTax.code));
       filled.push("税区分");
+    } else if (matchedAccount) {
+      setTaxCode("");
     }
 
     setOcrFilledLabels(filled);
@@ -783,6 +791,9 @@ export function ExpenseForm({
           value={taxCode}
           onChange={(e) => setTaxCode(e.target.value)}
           required
+          aria-describedby={
+            accountItemId !== "" && taxCode === "" ? "tax-code-unset" : undefined
+          }
           className={fieldClassName}
         >
           <option value="">選択してください</option>
@@ -793,6 +804,15 @@ export function ExpenseForm({
           ))}
         </select>
       </label>
+      {accountItemId !== "" && taxCode === "" ? (
+        <p
+          id="tax-code-unset"
+          role="status"
+          className="text-sm text-amber-700 dark:text-amber-400"
+        >
+          税区分が未選択です。この勘定科目からは自動で入らないので、選んでください。
+        </p>
+      ) : null}
 
       <label className="flex flex-col gap-1">
         <span className="text-sm text-zinc-600 dark:text-zinc-400">

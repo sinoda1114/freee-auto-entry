@@ -135,6 +135,36 @@ describe("validateOcrResult", () => {
     expect(result.accountItemName).toBe("旅費交通費");
   });
 
+  it("税率なしの課対仕入は発生日の10%税区分を埋める", () => {
+    const result = validateOcrResult(
+      {
+        issueDate: "2026-07-01",
+        amount: 1000,
+        description: "test",
+        accountItemName: "会議費",
+        taxName: "",
+      },
+      [{ id: 2, name: "会議費", defaultTaxCode: 34 }],
+      [{ code: 136, name: "課対仕入10%" }],
+    );
+    expect(result.taxName).toBe("課対仕入10%");
+  });
+
+  it("対応する税区分が無い勘定科目は税区分を埋めない", () => {
+    const result = validateOcrResult(
+      {
+        issueDate: "2026-07-01",
+        amount: 1000,
+        description: "test",
+        accountItemName: "租税公課",
+        taxName: "",
+      },
+      [{ id: 9, name: "租税公課", defaultTaxCode: 0 }],
+      taxCodes,
+    );
+    expect(result.taxName).toBeNull();
+  });
+
   it("税区分が空でも勘定科目のデフォルト税区分を埋める", () => {
     const result = validateOcrResult(
       {

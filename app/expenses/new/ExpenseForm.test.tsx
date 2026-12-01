@@ -171,6 +171,7 @@ describe("ExpenseForm account clear", () => {
       'input[name="accountItemId"]',
     );
     expect(accountId).toHaveValue("10");
+    expect(screen.getByLabelText("税区分")).toHaveValue("136");
 
     const clear = document.querySelector<HTMLButtonElement>(
       "button[data-visible='true']",
@@ -180,5 +181,87 @@ describe("ExpenseForm account clear", () => {
 
     expect(accountId).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "勘定科目" })).toHaveValue("");
+  });
+});
+
+describe("ExpenseForm tax auto select", () => {
+  const mixedAccounts = [
+    { id: 10, name: "消耗品費", defaultTaxCode: 136 },
+    { id: 5, name: "広告宣伝費", defaultTaxCode: 34 },
+    { id: 9, name: "租税公課", defaultTaxCode: 0 },
+  ];
+  const mixedTaxes = [
+    { code: 108, name: "課対仕入8%" },
+    { code: 136, name: "課対仕入10%" },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    URL.createObjectURL = vi.fn(() => "blob:receipt-preview");
+    URL.revokeObjectURL = vi.fn();
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "success",
+      receiptId: 42,
+      ocrResult: {
+        issueDate: "2018-05-01",
+        amount: 1100,
+        description: "広告",
+        accountItemName: "広告宣伝費",
+        taxName: null,
+      },
+    });
+  });
+
+  function renderMixed() {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([10, 5, 9]),
+    );
+    return render(
+      <ExpenseForm
+        companyId="11122591"
+        accountItems={mixedAccounts}
+        taxCodes={mixedTaxes}
+      />,
+    );
+  }
+
+  it("uses the issue date for a rateless code and warns when none fits", async () => {
+    renderMixed();
+    const issueDate = screen.getByLabelText("発生日");
+    const tax = screen.getByLabelText("税区分");
+
+    fireEvent.change(issueDate, { target: { value: "2026-12-02" } });
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    expect(tax).toHaveValue("136");
+    expect(screen.queryByText(/税区分が未選択/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "広告宣伝費" }));
+    expect(tax).toHaveValue("136");
+
+    fireEvent.change(issueDate, { target: { value: "2018-05-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "広告宣伝費" }));
+    expect(tax).toHaveValue("108");
+
+    fireEvent.click(screen.getByRole("button", { name: "租税公課" }));
+    expect(tax).toHaveValue("");
+    expect(
+      screen.getByText(
+        "税区分が未選択です。この勘定科目からは自動で入らないので、選んでください。",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("fills the dated tax from OCR when the receipt names no tax", async () => {
+    renderMixed();
+    const file = new File(["png"], "shot.png", { type: "image/png" });
+    pasteOn(document.body, clipboardWith(file));
+
+    expect(await screen.findByDisplayValue("1100")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("税区分")).toHaveValue("108");
+    });
+    expect(screen.queryByText(/税区分が未選択/)).not.toBeInTheDocument();
   });
 });

@@ -77,6 +77,28 @@ async function freeeFetch(auth: FreeeAuth, path: string, init: RequestInit = {})
   return res.json();
 }
 
+function readPositiveInt(value: unknown): number | null {
+  if (typeof value === "boolean" || value == null || value === "") {
+    return null;
+  }
+  const code = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(code) || code <= 0) {
+    return null;
+  }
+  return code;
+}
+
+function readAccountDefaultTaxCode(item: Record<string, unknown>): number {
+  if (
+    "default_tax_code" in item &&
+    item.default_tax_code != null &&
+    item.default_tax_code !== ""
+  ) {
+    return readPositiveInt(item.default_tax_code) ?? 0;
+  }
+  return readPositiveInt(item.tax_code) ?? 0;
+}
+
 export async function getAccountItems(auth: FreeeAuth): Promise<AccountItem[]> {
   if (isE2ETestMode()) {
     return e2eAccountItems;
@@ -90,7 +112,7 @@ export async function getAccountItems(auth: FreeeAuth): Promise<AccountItem[]> {
     .map((item) => ({
       id: Number(item.id),
       name: String(item.name),
-      defaultTaxCode: Number(item.default_tax_code),
+      defaultTaxCode: readAccountDefaultTaxCode(item),
     }));
 }
 
@@ -106,6 +128,45 @@ export function resolveTaxNameForAccountItem(
   return taxCodes.find((tax) => tax.code === accountItem.defaultTaxCode)?.name;
 }
 
+// freee の税率なしコード。34=課対仕入、21=課税売上。取引日で 8% / 10% に対応する。
+const RATELESS_TAX_TO_DATED = {
+  34: { from20140401: 108, from20191001: 136 },
+  21: { from20140401: 101, from20191001: 129 },
+} as const;
+
+export function resolveSelectableTax(
+  defaultTaxCode: number,
+  taxCodes: TaxCode[],
+  issueDate: string,
+): TaxCode | undefined {
+  if (!Number.isInteger(defaultTaxCode) || defaultTaxCode <= 0) {
+    return undefined;
+  }
+  const exact = taxCodes.find((tax) => tax.code === defaultTaxCode);
+  if (exact) {
+    return exact;
+  }
+  const dated =
+    defaultTaxCode === 34
+      ? RATELESS_TAX_TO_DATED[34]
+      : defaultTaxCode === 21
+        ? RATELESS_TAX_TO_DATED[21]
+        : undefined;
+  if (!dated || !/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) {
+    return undefined;
+  }
+  const code =
+    issueDate >= "2019-10-01"
+      ? dated.from20191001
+      : issueDate >= "2014-04-01"
+        ? dated.from20140401
+        : defaultTaxCode;
+  if (code === defaultTaxCode) {
+    return undefined;
+  }
+  return taxCodes.find((tax) => tax.code === code);
+}
+
 interface RawTaxCode {
   code: number;
   name_ja: string;
@@ -119,7 +180,8 @@ export async function getTaxCodes(auth: FreeeAuth): Promise<TaxCode[]> {
   const data = await freeeFetch(auth, `/taxes/companies/${auth.companyId}`);
   return (data.taxes as RawTaxCode[])
     .filter((tax) => tax.available)
-    .map((tax) => ({ code: tax.code, name: tax.name_ja }));
+    .map((tax) => ({ code: Number(tax.code), name: tax.name_ja }))
+    .filter((tax) => Number.isInteger(tax.code));
 }
 
 export async function getWalletables(auth: FreeeAuth): Promise<Walletable[]> {

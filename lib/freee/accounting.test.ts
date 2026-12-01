@@ -5,6 +5,7 @@ import {
   getPartners,
   getTaxCodes,
   getWalletables,
+  resolveSelectableTax,
   resolveTaxNameForAccountItem,
 } from "./accounting";
 
@@ -35,6 +36,44 @@ describe("accounting API client", () => {
     expect(init.headers.Authorization).toBe("Bearer token-abc");
   });
 
+  it("getAccountItems uses tax_code when default_tax_code is missing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          account_items: [
+            { id: 2, name: "広告宣伝費", tax_code: 34, available: true },
+            { id: 3, name: "租税公課", default_tax_code: null, available: true },
+            {
+              id: 5,
+              name: "支払利息",
+              default_tax_code: 0,
+              tax_code: 34,
+              available: true,
+            },
+            {
+              id: 4,
+              name: "通信費",
+              default_tax_code: "136",
+              tax_code: 34,
+              available: true,
+            },
+          ],
+        }),
+      }),
+    );
+
+    const items = await getAccountItems(auth);
+
+    expect(items).toEqual([
+      { id: 2, name: "広告宣伝費", defaultTaxCode: 34 },
+      { id: 3, name: "租税公課", defaultTaxCode: 0 },
+      { id: 5, name: "支払利息", defaultTaxCode: 0 },
+      { id: 4, name: "通信費", defaultTaxCode: 136 },
+    ]);
+  });
+
   it("resolveTaxNameForAccountItem maps default tax code to the Japanese label", () => {
     const items = [{ id: 1, name: "通信費", defaultTaxCode: 136 }];
     const taxes = [{ code: 136, name: "課対仕入10%" }];
@@ -42,6 +81,34 @@ describe("accounting API client", () => {
     expect(resolveTaxNameForAccountItem("通信費", items, taxes)).toBe(
       "課対仕入10%",
     );
+  });
+
+  it("resolveSelectableTax keeps a code that is already selectable", () => {
+    const taxes = [
+      { code: 34, name: "課対仕入" },
+      { code: 136, name: "課対仕入10%" },
+    ];
+    expect(resolveSelectableTax(34, taxes, "2026-12-02")?.code).toBe(34);
+    expect(resolveSelectableTax(136, taxes, "2026-12-02")?.code).toBe(136);
+  });
+
+  it("resolveSelectableTax maps a rateless purchase code using the issue date", () => {
+    const taxes = [
+      { code: 108, name: "課対仕入8%" },
+      { code: 136, name: "課対仕入10%" },
+    ];
+    expect(resolveSelectableTax(34, taxes, "2018-05-01")?.code).toBe(108);
+    expect(resolveSelectableTax(34, taxes, "2026-12-02")?.code).toBe(136);
+    expect(resolveSelectableTax(21, taxes, "2026-12-02")).toBeUndefined();
+  });
+
+  it("resolveSelectableTax does not invent a tax code", () => {
+    const taxes = [{ code: 136, name: "課対仕入10%" }];
+    expect(resolveSelectableTax(0, taxes, "2026-12-02")).toBeUndefined();
+    expect(resolveSelectableTax(Number.NaN, taxes, "2026-12-02")).toBeUndefined();
+    expect(resolveSelectableTax(189, taxes, "2026-12-02")).toBeUndefined();
+    expect(resolveSelectableTax(34, taxes, "2013-01-01")).toBeUndefined();
+    expect(resolveSelectableTax(34, taxes, "not-a-date")).toBeUndefined();
   });
 
   it("getTaxCodes returns only available tax codes with the Japanese label", async () => {
@@ -71,6 +138,25 @@ describe("accounting API client", () => {
     expect(items).toEqual([{ code: 136, name: "課対仕入10%" }]);
     const [url] = fetchMock.mock.calls[0];
     expect(url).toContain("/api/1/taxes/companies/999");
+  });
+
+  it("getTaxCodes accepts numeric tax codes sent as strings", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          taxes: [
+            { code: "136", name_ja: "課対仕入10%", available: true },
+            { code: "nope", name_ja: "不正", available: true },
+          ],
+        }),
+      }),
+    );
+
+    await expect(getTaxCodes(auth)).resolves.toEqual([
+      { code: 136, name: "課対仕入10%" },
+    ]);
   });
 
   it("getWalletables fetches wallet accounts for the company", async () => {
