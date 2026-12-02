@@ -111,6 +111,14 @@ describe("accounting API client", () => {
     expect(resolveSelectableTax(34, taxes, "not-a-date")).toBeUndefined();
   });
 
+  it("resolveSelectableTax does not use today's 10% code for a 2018 date", () => {
+    const purchase = [{ code: 136, name: "課対仕入10%" }];
+    const sales = [{ code: 129, name: "課税売上10%" }];
+
+    expect(resolveSelectableTax(34, purchase, "2018-05-01")).toBeUndefined();
+    expect(resolveSelectableTax(21, sales, "2018-05-01")).toBeUndefined();
+  });
+
   it("getTaxCodes returns only available tax codes with the Japanese label", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
