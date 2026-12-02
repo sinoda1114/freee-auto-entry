@@ -6,15 +6,32 @@ export interface RecentExpenseRow {
   accountItemName: string | null;
 }
 
-export const RECENT_EXPENSE_LIMIT = 5;
+export interface RecentExpensesLoad {
+  rows: RecentExpenseRow[];
+  unavailable: boolean;
+}
+
+export const RECENT_EXPENSE_LIMITS = [5, 50, 100] as const;
+
+export type RecentExpenseLimit = (typeof RECENT_EXPENSE_LIMITS)[number];
+
+export const RECENT_EXPENSE_LIMIT: RecentExpenseLimit = 5;
+
+export function isRecentExpenseLimit(value: unknown): value is RecentExpenseLimit {
+  return (
+    typeof value === "number" &&
+    (RECENT_EXPENSE_LIMITS as readonly number[]).includes(value)
+  );
+}
 
 /**
  * サーバがまだ返していない登録直後の行を残す。
- * id の新しい順に最大 5 件。同じ id はサーバ側を正とする。
+ * id の新しい順に最大 limit 件。同じ id はサーバ側を正とする。
  */
 export function mergeRecentExpenses(
   serverRows: readonly RecentExpenseRow[],
   justRegistered: readonly RecentExpenseRow[],
+  limit: number = RECENT_EXPENSE_LIMIT,
 ): RecentExpenseRow[] {
   const byId = new Map<number, RecentExpenseRow>();
   for (const row of serverRows) {
@@ -27,5 +44,5 @@ export function mergeRecentExpenses(
   }
   return [...byId.values()]
     .sort((left, right) => right.id - left.id)
-    .slice(0, RECENT_EXPENSE_LIMIT);
+    .slice(0, limit);
 }

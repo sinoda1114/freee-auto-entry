@@ -8,10 +8,15 @@ import {
 } from "./ExpensePageView";
 
 const createExpenseActionMock = vi.fn();
+const loadRecentExpensesActionMock = vi.fn();
 
 vi.mock("./actions", () => ({
   createExpenseAction: (...args: unknown[]) => createExpenseActionMock(...args),
   ocrReceiptAction: vi.fn(),
+}));
+vi.mock("./load-recent-expenses", () => ({
+  loadRecentExpensesAction: (...args: unknown[]) =>
+    loadRecentExpensesActionMock(...args),
 }));
 vi.mock("@/lib/ui/notify", () => ({
   notifySuccess: vi.fn(),
@@ -335,5 +340,152 @@ describe("ExpensePageView recent expenses", () => {
 
     expect(await screen.findByText("消耗品費 · 文房具")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 遡及の備品")).toBeInTheDocument();
+  });
+
+  it("shows five expenses by default and fetches the selected count", async () => {
+    const initial = [6, 5, 4, 3, 2, 1].map((id) => ({
+      id,
+      issueDate: `2026-10-0${id}`,
+      amount: id * 100,
+      description: `初期${id}`,
+      accountItemName: "消耗品費",
+    }));
+    loadRecentExpensesActionMock.mockImplementation(
+      async (_companyId: string, count: number) => {
+      if (count === 50) {
+        return {
+          rows: [
+            {
+              id: 50,
+              issueDate: "2026-11-01",
+              amount: 5000,
+              description: "50件で取得",
+              accountItemName: "消耗品費",
+            },
+            ...initial.slice(0, 2),
+          ],
+          unavailable: false,
+        };
+      }
+      return {
+        rows: [
+          {
+            id: 15,
+            issueDate: "2026-10-15",
+            amount: 1500,
+            description: "5件で再取得",
+            accountItemName: "消耗品費",
+          },
+          ...initial.slice(0, 4),
+        ],
+        unavailable: false,
+      };
+    },
+    );
+
+    await renderPage(initial);
+
+    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+    expect(screen.getByText("消耗品費 · 初期6")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+
+    expect(await screen.findByText("消耗品費 · 50件で取得")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 初期6")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 初期4")).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
+    expect(loadRecentExpensesActionMock).toHaveBeenCalledWith("11122591", 50);
+    expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("radio", { name: "5件" }));
+
+    expect(await screen.findByText("消耗品費 · 5件で再取得")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 50件で取得")).not.toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
+      "11122591",
+      5,
+    );
+  });
+
+  it("resets the display count when the company changes", async () => {
+    loadRecentExpensesActionMock.mockResolvedValue({
+      rows: [
+        {
+          id: 80,
+          issueDate: "2026-12-01",
+          amount: 800,
+          description: "別件数",
+          accountItemName: "消耗品費",
+        },
+      ],
+      unavailable: false,
+    });
+    const view = await renderPage([]);
+    fireEvent.click(screen.getByRole("radio", { name: "100件" }));
+    expect(await screen.findByText("消耗品費 · 別件数")).toBeInTheDocument();
+
+    await act(async () => {
+      view.rerender(
+        <HeroUIProvider>
+          <ExpensePageView
+            companyId="11040830"
+            accountItems={accountItems}
+            taxCodes={taxCodes}
+            recentExpenses={load([])}
+          />
+        </HeroUIProvider>,
+      );
+    });
+
+    expect(screen.queryByText("消耗品費 · 別件数")).not.toBeInTheDocument();
+    expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+  });
+
+  it("ignores a count fetch that returns after the company changes", async () => {
+    let resolveLoad: (value: RecentExpensesLoad) => void = () => {};
+    loadRecentExpensesActionMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    const view = await renderPage([]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+
+    await act(async () => {
+      view.rerender(
+        <HeroUIProvider>
+          <ExpensePageView
+            companyId="11040830"
+            accountItems={accountItems}
+            taxCodes={taxCodes}
+            recentExpenses={load([])}
+          />
+        </HeroUIProvider>,
+      );
+    });
+    await act(async () => {
+      resolveLoad({
+        rows: [
+          {
+            id: 80,
+            issueDate: "2026-12-01",
+            amount: 800,
+            description: "遅れて届いた",
+            accountItemName: "消耗品費",
+          },
+        ],
+        unavailable: false,
+      });
+    });
+
+    expect(screen.queryByText("消耗品費 · 遅れて届いた")).not.toBeInTheDocument();
+    expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
   });
 });
