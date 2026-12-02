@@ -18,7 +18,7 @@ describe("mergeRecentExpenses", () => {
 
     const merged = mergeRecentExpenses(serverRows, [registered]);
 
-    expect(merged.map((expense) => expense.id)).toEqual([9000, 5, 4, 3, 2]);
+    expect(merged.map((expense) => expense.id)).toEqual([9000, 5, 4, 3, 2, 1]);
     expect(merged[0]?.issueDate).toBe("2020-01-01");
   });
 

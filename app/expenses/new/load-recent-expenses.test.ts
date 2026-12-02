@@ -26,10 +26,10 @@ describe("loadRecentExpensesAction", () => {
     vi.clearAllMocks();
   });
 
-  it("does not call freee for a count other than 5, 50, or 100", async () => {
+  it("does not call freee for a count outside the choices", async () => {
     const result = await loadRecentExpensesAction(
       "11122591",
-      30 as RecentExpenseLimit,
+      15 as RecentExpenseLimit,
     );
 
     expect(result).toEqual({ rows: [], unavailable: true });
@@ -64,7 +64,7 @@ describe("loadRecentExpensesAction", () => {
   it("does not load expenses for a different company than the session", async () => {
     getValidFreeeAuthMock.mockResolvedValue(auth);
 
-    const result = await loadRecentExpensesAction("11040830", 5);
+    const result = await loadRecentExpensesAction("11040830", 10);
 
     expect(result).toEqual({ rows: [], unavailable: true });
     expect(getAccountItemsMock).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe("loadRecentExpensesAction", () => {
     getAccountItemsMock.mockResolvedValue(accountItems);
     listRecentRegisteredExpensesMock.mockRejectedValue(new Error("freee down"));
 
-    const result = await loadRecentExpensesAction("11122591", 5);
+    const result = await loadRecentExpensesAction("11122591", 10);
 
     expect(result).toEqual({ rows: [], unavailable: true });
   });

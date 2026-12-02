@@ -11,11 +11,13 @@ export interface RecentExpensesLoad {
   unavailable: boolean;
 }
 
-export const RECENT_EXPENSE_LIMITS = [5, 50, 100] as const;
+export const RECENT_EXPENSE_LIMITS = [
+  10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
+] as const;
 
 export type RecentExpenseLimit = (typeof RECENT_EXPENSE_LIMITS)[number];
 
-export const RECENT_EXPENSE_LIMIT: RecentExpenseLimit = 5;
+export const RECENT_EXPENSE_LIMIT: RecentExpenseLimit = 10;
 
 export function isRecentExpenseLimit(value: unknown): value is RecentExpenseLimit {
   return (

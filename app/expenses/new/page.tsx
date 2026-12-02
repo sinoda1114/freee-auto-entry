@@ -1,4 +1,5 @@
 import { AuthGate } from "@/app/components/AuthGate";
+import { RECENT_EXPENSE_LIMIT } from "@/lib/expenses/recent-expense-list";
 import {
   getAccountItems,
   getTaxCodes,
@@ -21,7 +22,11 @@ function loadRecentExpenses(
   auth: FreeeAuth,
   accountItems: AccountItem[],
 ): Promise<RecentExpensesLoad> {
-  return listRecentRegisteredExpenses(auth, accountItems).then(
+  return listRecentRegisteredExpenses(
+    auth,
+    accountItems,
+    RECENT_EXPENSE_LIMIT,
+  ).then(
     (rows) => ({ rows, unavailable: false }),
     () => ({ rows: [], unavailable: true }),
   );

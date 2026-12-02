@@ -68,7 +68,11 @@ function RecentExpenseLimitControl({
   onChange: (limit: RecentExpenseLimit) => void;
 }) {
   return (
-    <div className="flex items-center gap-1" role="radiogroup" aria-label="表示件数">
+    <div
+      className="flex flex-wrap items-center justify-end gap-1"
+      role="radiogroup"
+      aria-label="表示件数"
+    >
       {RECENT_EXPENSE_LIMITS.map((option) => {
         const selected = option === limit;
         return (
@@ -99,14 +103,21 @@ function RecentExpenseLimitControl({
 function RecentExpensesBody({
   expenses,
   status,
+  limit,
   busy = false,
 }: {
   expenses: RecentExpenseRow[];
   status: RecentExpensesStatus;
+  limit: RecentExpenseLimit;
   busy?: boolean;
 }) {
   const pending = busy || status === "pending";
   const showRows = expenses.length > 0 && (busy || status === "ready");
+  const fewerThanSelected =
+    !pending &&
+    status === "ready" &&
+    expenses.length > 0 &&
+    expenses.length < limit;
   return (
     <div aria-busy={pending ? true : undefined}>
       {pending ? (
@@ -122,9 +133,8 @@ function RecentExpensesBody({
         </p>
       ) : showRows ? (
         <ul
-          tabIndex={0}
           aria-labelledby="recent-expenses-heading"
-          className="mt-2 flex max-h-60 flex-col gap-2 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--freee-blue)] focus-visible:ring-offset-2"
+          className="mt-2 flex flex-col gap-2"
         >
           {expenses.map((expense) => {
             const detail = [
@@ -150,6 +160,11 @@ function RecentExpensesBody({
           })}
         </ul>
       ) : null}
+      {fewerThanSelected ? (
+        <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
+          登録済みの経費は{expenses.length}件です。
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -170,6 +185,7 @@ function RecentExpensesContent({
     <RecentExpensesBody
       expenses={view.expenses}
       status={view.status}
+      limit={limit}
       busy={busy}
     />
   );
@@ -331,7 +347,7 @@ export function ExpensePageView({
         className="panel mt-4 px-4 py-3"
         aria-labelledby="recent-expenses-heading"
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2
             id="recent-expenses-heading"
             className="text-xs font-semibold text-[var(--freee-text)]"
