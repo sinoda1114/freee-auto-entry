@@ -9,7 +9,7 @@ import {
   useTransition,
   type DragEvent,
 } from "react";
-import { Autocomplete, AutocompleteItem, Button, Skeleton, Spinner } from "@heroui/react";
+import { Autocomplete, AutocompleteItem, Button, Spinner } from "@heroui/react";
 import {
   resolveSelectableTax,
   type AccountItem,
@@ -39,11 +39,6 @@ import {
   toggleFavoriteAccountItemId,
 } from "@/lib/expenses/account-item-prefs";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
-import {
-  descriptionAfterDuplicateCheck,
-  descriptionAsTextInput,
-  isSameExpense,
-} from "@/lib/expenses/duplicate-expense";
 
 const initialState: ExpenseFormState = { status: "idle" };
 
@@ -71,8 +66,16 @@ export function ExpenseForm({
 
   const [issueDate, setIssueDate] = useState(todayIsoDate());
   const [accountItemId, setAccountItemId] = useState("");
+  const issueDateRef = useRef(issueDate);
+  const accountItemIdRef = useRef(accountItemId);
   const [accountInputValue, setAccountInputValue] = useState("");
   const [taxCode, setTaxCode] = useState("");
+  const taxCodeRef = useRef(taxCode);
+  useLayoutEffect(() => {
+    issueDateRef.current = issueDate;
+    accountItemIdRef.current = accountItemId;
+    taxCodeRef.current = taxCode;
+  }, [issueDate, accountItemId, taxCode]);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [receiptId, setReceiptId] = useState<number | null>(null);
@@ -150,6 +153,15 @@ export function ExpenseForm({
   const selectedIsFavorite =
     accountItemId !== "" && favoriteIds.includes(Number(accountItemId));
 
+  function taxCodeForAccount(accountId: string, date: string): string {
+    const item = accountItems.find((i) => String(i.id) === accountId);
+    if (!item) {
+      return "";
+    }
+    const tax = resolveSelectableTax(item.defaultTaxCode, taxCodes, date);
+    return tax ? String(tax.code) : "";
+  }
+
   function handleAccountItemChange(value: string) {
     setAccountItemId(value);
     const item = accountItems.find((i) => String(i.id) === value);
@@ -157,8 +169,28 @@ export function ExpenseForm({
     if (!item) {
       return;
     }
-    const tax = resolveSelectableTax(item.defaultTaxCode, taxCodes, issueDate);
-    setTaxCode(tax ? String(tax.code) : "");
+    setTaxCode(taxCodeForAccount(value, issueDate));
+  }
+
+  function rematchAutoTax(
+    accountId: string,
+    previousDate: string,
+    nextDate: string,
+    currentTax: string,
+  ) {
+    if (accountId === "") {
+      return;
+    }
+    if (currentTax !== taxCodeForAccount(accountId, previousDate)) {
+      return;
+    }
+    setTaxCode(taxCodeForAccount(accountId, nextDate));
+  }
+
+  function handleIssueDateChange(value: string) {
+    const previousDate = issueDate;
+    setIssueDate(value);
+    rematchAutoTax(accountItemId, previousDate, value, taxCode);
   }
 
   function applyOcrResult(ocr: OcrResult) {
@@ -177,6 +209,9 @@ export function ExpenseForm({
       filled.push("摘要");
     }
 
+    const previousDate = issueDateRef.current;
+    const currentTax = taxCodeRef.current;
+    const currentAccountId = accountItemIdRef.current;
     const matchedAccount =
       ocr.accountItemName != null
         ? accountItems.find((item) => item.name === ocr.accountItemName)
@@ -188,7 +223,7 @@ export function ExpenseForm({
       filled.push("勘定科目");
     }
 
-    const taxIssueDate = ocr.issueDate ?? issueDate;
+    const taxIssueDate = ocr.issueDate ?? issueDateRef.current;
     let nextTax =
       ocr.taxName != null
         ? taxCodes.find((tax) => tax.name === ocr.taxName)
@@ -205,8 +240,10 @@ export function ExpenseForm({
     if (nextTax) {
       setTaxCode(String(nextTax.code));
       filled.push("税区分");
-    } else if (matchedAccount && String(matchedAccount.id) !== accountItemId) {
+    } else if (matchedAccount && String(matchedAccount.id) !== currentAccountId) {
       setTaxCode("");
+    } else if (ocr.issueDate && !matchedAccount) {
+      rematchAutoTax(currentAccountId, previousDate, ocr.issueDate, currentTax);
     }
 
     setOcrFilledLabels(filled);
@@ -335,12 +372,6 @@ export function ExpenseForm({
       const sameCompany = companyEpochRef.current === submittedEpoch;
       if (result.status === "duplicate") {
         if (sameCompany) {
-          const submittedDescription = String(
-            formData.get("description") ?? "",
-          );
-          setDescription((current) =>
-            descriptionAfterDuplicateCheck(current, submittedDescription),
-          );
           setState(result);
         }
         return;
@@ -417,18 +448,14 @@ export function ExpenseForm({
     return accountItemId !== "" && !accountMenuOpenRef.current;
   }
 
-  const duplicateVisible =
+  const duplicateWarning =
     state.status === "duplicate" &&
-    state.duplicateOf != null &&
-    isSameExpense(
-      {
-        issueDate,
-        amount: Number(amount),
-        accountItemId: Number(accountItemId),
-        description: descriptionAsTextInput(description),
-      },
-      state.duplicateOf,
-    );
+    state.duplicates != null &&
+    state.duplicates.matches.length > 0 &&
+    state.duplicates.issueDate === issueDate &&
+    state.duplicates.amount === Number(amount)
+      ? state.duplicates
+      : null;
 
   return (
     <form
@@ -627,21 +654,6 @@ export function ExpenseForm({
         ) : null}
       </div>
 
-      {isOcrPending ? (
-        <div
-          className="flex flex-col gap-3"
-          aria-busy="true"
-          aria-label="読み取り結果の入力欄を準備中"
-        >
-          <ProcessingStatus label="フォームへ反映する準備中…" />
-          <Skeleton className="h-10 w-full rounded-md" />
-          <Skeleton className="h-10 w-full rounded-md" />
-          <Skeleton className="h-10 w-3/4 rounded-md" />
-          <Skeleton className="h-10 w-1/2 rounded-md" />
-          <Skeleton className="h-10 w-full rounded-md" />
-        </div>
-      ) : (
-        <>
       <label className="flex flex-col gap-1">
         <span className="text-sm text-zinc-600 dark:text-zinc-400">
           発生日
@@ -650,7 +662,7 @@ export function ExpenseForm({
           type="date"
           name="issueDate"
           value={issueDate}
-          onChange={(e) => setIssueDate(e.target.value)}
+          onChange={(e) => handleIssueDateChange(e.target.value)}
           required
           className="rounded border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
         />
@@ -843,17 +855,27 @@ export function ExpenseForm({
         />
       </label>
 
-      {duplicateVisible ? (
+      {duplicateWarning ? (
         <div
           role="alert"
           className="flex flex-col gap-2 rounded border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40"
         >
           <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
-            同じ内容の経費が既にあります
+            同じ発生日・同じ金額の経費が既にあります
           </p>
           <p className="text-sm text-amber-950 dark:text-amber-100">
-            発生日、金額、勘定科目、摘要が同じ登録があります。このまま登録すると、同じ経費がもう1件増えます。
+            摘要や勘定科目が違っていても、この発生日と金額の登録があります。このまま登録すると、経費がもう1件増えます。
           </p>
+          <ul className="list-disc pl-5 text-sm text-amber-950 dark:text-amber-100">
+            {duplicateWarning.matches.map((match, index) => (
+              <li
+                key={`${match.accountItemId}:${match.description ?? ""}:${index}`}
+              >
+                {match.description ?? "摘要なし"} ·{" "}
+                {match.accountItemName ?? "勘定科目不明"}
+              </li>
+            ))}
+          </ul>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -884,8 +906,6 @@ export function ExpenseForm({
       >
         {isPending ? "登録中..." : "登録する"}
       </button>
-        </>
-      )}
 
       {state.status === "error" && (
         <p className="text-red-600 dark:text-red-400">{state.message}</p>

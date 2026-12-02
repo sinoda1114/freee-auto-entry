@@ -36,6 +36,30 @@ describe("accounting API client", () => {
     expect(init.headers.Authorization).toBe("Bearer token-abc");
   });
 
+  it("keeps unavailable account items only when the caller asks for them", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        account_items: [
+          { id: 1, name: "消耗品費", default_tax_code: 136, available: true },
+          { id: 2, name: "旧科目", default_tax_code: 136, available: false },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAccountItems(auth)).resolves.toEqual([
+      { id: 1, name: "消耗品費", defaultTaxCode: 136 },
+    ]);
+    await expect(
+      getAccountItems(auth, { includeUnavailable: true }),
+    ).resolves.toEqual([
+      { id: 1, name: "消耗品費", defaultTaxCode: 136 },
+      { id: 2, name: "旧科目", defaultTaxCode: 136 },
+    ]);
+  });
+
   it("getAccountItems uses tax_code when default_tax_code is missing", async () => {
     vi.stubGlobal(
       "fetch",
@@ -109,6 +133,14 @@ describe("accounting API client", () => {
     expect(resolveSelectableTax(189, taxes, "2026-12-02")).toBeUndefined();
     expect(resolveSelectableTax(34, taxes, "2013-01-01")).toBeUndefined();
     expect(resolveSelectableTax(34, taxes, "not-a-date")).toBeUndefined();
+  });
+
+  it("resolveSelectableTax does not use today's 10% code for a 2018 date", () => {
+    const purchase = [{ code: 136, name: "課対仕入10%" }];
+    const sales = [{ code: 129, name: "課税売上10%" }];
+
+    expect(resolveSelectableTax(34, purchase, "2018-05-01")).toBeUndefined();
+    expect(resolveSelectableTax(21, sales, "2018-05-01")).toBeUndefined();
   });
 
   it("getTaxCodes returns only available tax codes with the Japanese label", async () => {

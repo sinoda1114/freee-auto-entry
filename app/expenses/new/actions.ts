@@ -8,8 +8,9 @@ import {
   getTaxCodes,
 } from "@/lib/freee/accounting";
 import {
-  findDuplicateExpense,
+  findDuplicateExpenses,
   normalizeExpenseDescription,
+  type ExpenseDuplicateWarning,
   type ExpenseIdentity,
 } from "@/lib/expenses/duplicate-expense";
 import { resolveOfficerFundsPayment } from "@/lib/expenses/officer-funds";
@@ -24,7 +25,7 @@ export interface ExpenseFormState {
   message?: string;
   dealId?: number;
   registeredExpense?: RecentExpenseRow;
-  duplicateOf?: ExpenseIdentity;
+  duplicates?: ExpenseDuplicateWarning;
 }
 
 export interface OcrActionResult {
@@ -108,25 +109,31 @@ export async function createExpenseAction(
     } catch {
       existing = null;
     }
-    if (
-      existing &&
-      findDuplicateExpense(
-        {
-          issueDate,
-          amount,
-          accountItemId,
-          description,
-        },
-        existing,
-      )
-    ) {
+    const matches = existing
+      ? findDuplicateExpenses({ issueDate, amount }, existing)
+      : [];
+    if (matches.length > 0) {
+      let accountItemNames = new Map<number, string>();
+      try {
+        const namedItems = await getAccountItems(auth, {
+          includeUnavailable: true,
+        });
+        accountItemNames = new Map(
+          namedItems.map((item) => [item.id, item.name]),
+        );
+      } catch {
+        accountItemNames = new Map();
+      }
       return {
         status: "duplicate",
-        duplicateOf: {
+        duplicates: {
           issueDate,
           amount,
-          accountItemId,
-          description,
+          matches: matches.map((row) => ({
+            accountItemId: row.accountItemId,
+            accountItemName: accountItemNames.get(row.accountItemId) ?? null,
+            description: row.description,
+          })),
         },
       };
     }
