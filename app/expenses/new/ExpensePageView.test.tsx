@@ -104,6 +104,84 @@ describe("ExpensePageView recent expenses", () => {
     Element.prototype.scrollIntoView = () => {};
   });
 
+  it("reports no duplicates for an empty list without reloading", async () => {
+    await renderPage([]);
+
+    const status = screen.getByRole("status");
+    expect(status).not.toHaveTextContent("重複なし");
+    fireEvent.click(screen.getByRole("button", { name: "重複チェック" }));
+
+    expect(status).toHaveTextContent("0件を確認、重複なし");
+    expect(
+      screen.getByText("確認したのは、この一覧に出ている経費だけです。"),
+    ).toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
+  });
+
+  it("reports no duplicates when the visible dates or amounts differ", async () => {
+    await renderPage([
+      {
+        id: 2,
+        issueDate: "2026-04-01",
+        amount: 1500,
+        description: "サンプル文具",
+        accountItemName: "消耗品費",
+      },
+      {
+        id: 1,
+        issueDate: "2026-04-02",
+        amount: 1500,
+        description: "タクシー",
+        accountItemName: "旅費交通費",
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "重複チェック" }));
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "2件を確認、重複なし",
+    );
+    expect(screen.queryByText(/重複の可能性/)).not.toBeInTheDocument();
+  });
+
+  it("lists one group when two visible expenses share a date and amount", async () => {
+    await renderPage([
+      {
+        id: 2,
+        issueDate: "2026-04-01",
+        amount: 1500,
+        description: "サンプル文具",
+        accountItemName: "消耗品費",
+      },
+      {
+        id: 1,
+        issueDate: "2026-04-01",
+        amount: 1500,
+        description: "タクシー",
+        accountItemName: "通信費",
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "重複チェック" }));
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("重複の可能性 1組");
+    expect(status).not.toHaveTextContent("サンプル文具");
+    expect(
+      screen.getByText("2026-04-01 · ¥1,500 · サンプル文具 · 消耗品費"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("2026-04-01 · ¥1,500 · タクシー · 通信費"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not report a clear result when the recent list failed to load", async () => {
+    await renderPage([], true);
+
+    expect(screen.getByRole("button", { name: "重複チェック" })).toBeDisabled();
+    expect(screen.queryByText(/重複なし/)).not.toBeInTheDocument();
+  });
+
   it("shows an empty message when nothing has been registered", async () => {
     await renderPage([]);
 

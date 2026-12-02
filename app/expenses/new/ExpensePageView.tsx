@@ -6,6 +6,7 @@ import NextLink from "next/link";
 import { PageHeader } from "@/app/components/PageHeader";
 import { PageShell } from "@/app/components/PageShell";
 import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
+import { groupDuplicateExpenses } from "@/lib/expenses/duplicate-expense";
 import {
   mergeRecentExpenses,
   RECENT_EXPENSE_LIMIT,
@@ -100,6 +101,15 @@ function RecentExpenseLimitControl({
   );
 }
 
+function expenseLine(expense: RecentExpenseRow): string {
+  return [
+    expense.issueDate,
+    yen(expense.amount),
+    expense.description ?? "摘要なし",
+    expense.accountItemName ?? "勘定科目不明",
+  ].join(" · ");
+}
+
 function RecentExpensesBody({
   expenses,
   status,
@@ -111,7 +121,15 @@ function RecentExpensesBody({
   limit: RecentExpenseLimit;
   busy?: boolean;
 }) {
+  const idsKey = expenses.map((expense) => String(expense.id)).join(",");
+  const [checkedKey, setCheckedKey] = useState<string | null>(null);
+  if (checkedKey !== null && (busy || checkedKey !== idsKey)) {
+    setCheckedKey(null);
+  }
   const pending = busy || status === "pending";
+  const canCheck = status === "ready" && !busy;
+  const shown = checkedKey === idsKey && !busy;
+  const groups = shown ? groupDuplicateExpenses(expenses) : [];
   const showRows = expenses.length > 0 && (busy || status === "ready");
   const fewerThanSelected =
     !pending &&
@@ -120,6 +138,54 @@ function RecentExpensesBody({
     expenses.length < limit;
   return (
     <div aria-busy={pending ? true : undefined}>
+      <button
+        type="button"
+        disabled={!canCheck}
+        onClick={() => {
+          setCheckedKey(idsKey);
+        }}
+        className="mt-2 w-fit rounded-md border border-[var(--freee-border)] px-2 py-0.5 text-xs font-semibold text-[var(--freee-text)] disabled:opacity-50"
+      >
+        重複チェック
+      </button>
+      <div
+        role="status"
+        className={shown ? "mt-2 flex flex-col gap-1" : undefined}
+      >
+        {shown ? (
+          <>
+            <p className="text-sm font-semibold text-[var(--freee-text)]">
+              {groups.length === 0
+                ? `${expenses.length}件を確認、重複なし`
+                : `重複の可能性 ${groups.length}組`}
+            </p>
+            <p className="text-xs text-[var(--freee-text-muted)]">
+              確認したのは、この一覧に出ている経費だけです。
+            </p>
+          </>
+        ) : null}
+      </div>
+      {shown && groups.length > 0 ? (
+        <ul className="mt-2 flex flex-col gap-2">
+          {groups.map((group) => (
+            <li
+              key={group.map((expense) => expense.id).join(":")}
+              className="border-t border-[var(--freee-border)] pt-2 first:border-t-0 first:pt-0"
+            >
+              <ul className="flex flex-col gap-1">
+                {group.map((expense) => (
+                  <li
+                    key={expense.id}
+                    className="text-xs text-[var(--freee-text)]"
+                  >
+                    {expenseLine(expense)}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {pending ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">読み込み中…</p>
       ) : null}

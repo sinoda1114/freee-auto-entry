@@ -53,13 +53,35 @@ export function expenseIdentityFromDeal(deal: {
   };
 }
 
-export function findDuplicateExpenses(
+export function findDuplicateExpenses<
+  T extends { issueDate: string; amount: number },
+>(
   candidate: { issueDate: string; amount: number },
-  existing: readonly ExpenseIdentity[],
-): ExpenseIdentity[] {
+  existing: readonly T[],
+): T[] {
   return existing.filter(
     (row) =>
       row.issueDate === candidate.issueDate &&
       row.amount === candidate.amount,
   );
+}
+
+export function groupDuplicateExpenses<
+  T extends { issueDate: string; amount: number },
+>(rows: readonly T[]): T[][] {
+  const emitted = new Set<T>();
+  const groups: T[][] = [];
+  for (const row of rows) {
+    if (emitted.has(row)) {
+      continue;
+    }
+    const matches = findDuplicateExpenses(row, rows);
+    for (const match of matches) {
+      emitted.add(match);
+    }
+    if (matches.length >= 2) {
+      groups.push(matches);
+    }
+  }
+  return groups;
 }
