@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_MEMO_TAG_NAME } from "./memo-tag";
 import {
   listRecentRegisteredExpenses,
-  RECENT_EXPENSE_LIMIT,
   selectRecentDeals,
 } from "./recent-expenses";
 
@@ -54,7 +53,7 @@ describe("selectRecentDeals", () => {
       tagIds: id % 2 === 0 ? [7] : [],
     }));
 
-    const picked = selectRecentDeals(deals, 7, RECENT_EXPENSE_LIMIT);
+    const picked = selectRecentDeals(deals, 7, 5);
 
     expect(picked.map((deal) => deal.id)).toEqual([6, 4, 2]);
   });
@@ -215,7 +214,7 @@ describe("listRecentRegisteredExpenses", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const rows = await listRecentRegisteredExpenses(auth, accountItems);
+    const rows = await listRecentRegisteredExpenses(auth, accountItems, 5);
 
     expect(rows.map((row) => row.id)).toEqual([9000, 204, 203, 202, 201]);
     expect(rows[0]).toMatchObject({

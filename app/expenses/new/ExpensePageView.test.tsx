@@ -139,7 +139,7 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.getByText("¥540")).toBeInTheDocument();
     expect(screen.getByText("旅費交通費 · 摘要なし")).toBeInTheDocument();
     expect(screen.queryByText("まだ登録した経費はありません。")).not.toBeInTheDocument();
-    expect(screen.getByRole("list")).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText("表示できた経費は2件です。")).toBeInTheDocument();
   });
 
   it("shows a short failure message without hiding the registration form", async () => {
@@ -346,14 +346,17 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.getByText("消耗品費 · 遡及の備品")).toBeInTheDocument();
   });
 
-  it("shows five expenses by default and fetches the selected count", async () => {
-    const initial = [6, 5, 4, 3, 2, 1].map((id) => ({
-      id,
-      issueDate: `2026-10-0${id}`,
-      amount: id * 100,
-      description: `初期${id}`,
-      accountItemName: "消耗品費",
-    }));
+  it("shows ten expenses by default and fetches the selected count", async () => {
+    const initial = Array.from({ length: 12 }, (_, index) => {
+      const id = 12 - index;
+      return {
+        id,
+        issueDate: "2026-10-01",
+        amount: id * 100,
+        description: `初期${id}`,
+        accountItemName: "消耗品費",
+      };
+    });
     loadRecentExpensesActionMock.mockImplementation(
       async (_companyId: string, count: number) => {
       if (count === 50) {
@@ -377,7 +380,7 @@ describe("ExpensePageView recent expenses", () => {
             id: 15,
             issueDate: "2026-10-15",
             amount: 1500,
-            description: "5件で再取得",
+            description: "10件で再取得",
             accountItemName: "消耗品費",
           },
           ...initial.slice(0, 4),
@@ -389,31 +392,32 @@ describe("ExpensePageView recent expenses", () => {
 
     await renderPage(initial);
 
-    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "5件" }).parentElement).toHaveClass(
+    expect(screen.getByRole("radio", { name: "10件" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "10件" }).parentElement).toHaveClass(
       "has-[:focus-visible]:ring-2",
     );
-    expect(screen.getByText("消耗品費 · 初期6")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getByText("消耗品費 · 初期12")).toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("radio", { name: "50件" }));
 
     expect(await screen.findByText("消耗品費 · 50件で取得")).toBeInTheDocument();
-    expect(screen.getByText("消耗品費 · 初期6")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 初期12")).toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 初期4")).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
     expect(loadRecentExpensesActionMock).toHaveBeenCalledWith("11122591", 50);
     expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
 
-    fireEvent.click(screen.getByRole("radio", { name: "5件" }));
+    fireEvent.click(screen.getByRole("radio", { name: "10件" }));
 
-    expect(await screen.findByText("消耗品費 · 5件で再取得")).toBeInTheDocument();
+    expect(await screen.findByText("消耗品費 · 10件で再取得")).toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 50件で取得")).not.toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
       "11122591",
-      5,
+      10,
     );
   });
 
@@ -449,7 +453,7 @@ describe("ExpensePageView recent expenses", () => {
 
     expect(screen.queryByText("消耗品費 · 別件数")).not.toBeInTheDocument();
     expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "10件" })).toBeChecked();
   });
 
   it("ignores a count fetch that returns after the company changes", async () => {
@@ -493,7 +497,7 @@ describe("ExpensePageView recent expenses", () => {
 
     expect(screen.queryByText("消耗品費 · 遅れて届いた")).not.toBeInTheDocument();
     expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "10件" })).toBeChecked();
   });
 
   it("refetches the selected count after registration and replaces the cached list", async () => {
@@ -791,5 +795,72 @@ describe("ExpensePageView recent expenses", () => {
       screen.queryByText("直近の経費を表示できませんでした。"),
     ).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows fifty and one hundred expenses when that many exist", async () => {
+    loadRecentExpensesActionMock.mockImplementation(
+      async (_companyId: string, count: number) => ({
+        rows: Array.from({ length: count }, (_, index) => {
+          const id = count - index;
+          return {
+            id,
+            issueDate: "2026-11-01",
+            amount: 100,
+            description: `行${id}`,
+            accountItemName: "消耗品費",
+          };
+        }),
+        unavailable: false,
+      }),
+    );
+
+    await renderPage([]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("listitem")).toHaveLength(50);
+    });
+    expect(screen.getByText("消耗品費 · 行50")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 行1")).toBeInTheDocument();
+    expect(screen.queryByText(/表示できた経費は/)).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
+      "11122591",
+      50,
+    );
+    expect(screen.getByRole("list").className).not.toContain("max-h-");
+    expect(screen.getByRole("list").className).not.toContain("overflow-y-auto");
+
+    fireEvent.click(screen.getByRole("radio", { name: "100件" }));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("listitem")).toHaveLength(100);
+    });
+    expect(screen.getByText("消耗品費 · 行100")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 行1")).toBeInTheDocument();
+    expect(screen.queryByText(/表示できた経費は/)).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
+      "11122591",
+      100,
+    );
+  });
+
+  it("says how many expenses exist when the selection is larger", async () => {
+    loadRecentExpensesActionMock.mockResolvedValue({
+      rows: [3, 2, 1].map((id) => ({
+        id,
+        issueDate: "2026-11-01",
+        amount: 100,
+        description: `少ない${id}`,
+        accountItemName: "消耗品費",
+      })),
+      unavailable: false,
+    });
+
+    await renderPage([]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+
+    expect(await screen.findByText("表示できた経費は3件です。")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
   });
 });
