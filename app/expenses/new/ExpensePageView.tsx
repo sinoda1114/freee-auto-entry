@@ -162,7 +162,7 @@ function RecentExpensesBody({
       ) : null}
       {fewerThanSelected ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
-          登録済みの経費は{expenses.length}件です。
+          表示できた経費は{expenses.length}件です。
         </p>
       ) : null}
     </div>

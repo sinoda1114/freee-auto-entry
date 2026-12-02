@@ -139,7 +139,7 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.getByText("¥540")).toBeInTheDocument();
     expect(screen.getByText("旅費交通費 · 摘要なし")).toBeInTheDocument();
     expect(screen.queryByText("まだ登録した経費はありません。")).not.toBeInTheDocument();
-    expect(screen.getByText("登録済みの経費は2件です。")).toBeInTheDocument();
+    expect(screen.getByText("表示できた経費は2件です。")).toBeInTheDocument();
   });
 
   it("shows a short failure message without hiding the registration form", async () => {
@@ -822,7 +822,7 @@ describe("ExpensePageView recent expenses", () => {
     });
     expect(screen.getByText("消耗品費 · 行50")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 行1")).toBeInTheDocument();
-    expect(screen.queryByText(/登録済みの経費は/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/表示できた経費は/)).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
       "11122591",
       50,
@@ -837,7 +837,7 @@ describe("ExpensePageView recent expenses", () => {
     });
     expect(screen.getByText("消耗品費 · 行100")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 行1")).toBeInTheDocument();
-    expect(screen.queryByText(/登録済みの経費は/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/表示できた経費は/)).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
       "11122591",
       100,
@@ -859,7 +859,7 @@ describe("ExpensePageView recent expenses", () => {
     await renderPage([]);
     fireEvent.click(screen.getByRole("radio", { name: "50件" }));
 
-    expect(await screen.findByText("登録済みの経費は3件です。")).toBeInTheDocument();
+    expect(await screen.findByText("表示できた経費は3件です。")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
   });
