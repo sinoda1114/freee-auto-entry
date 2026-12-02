@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   expenseIdentityFromDeal,
   findDuplicateExpenses,
+  groupDuplicateExpenses,
   normalizeExpenseDescription,
   type ExpenseIdentity,
 } from "./duplicate-expense";
@@ -65,6 +66,57 @@ describe("findDuplicateExpenses", () => {
         [stationery],
       ),
     ).toEqual([]);
+  });
+});
+
+describe("groupDuplicateExpenses", () => {
+  it("groups two rows that share a date and amount", () => {
+    expect(groupDuplicateExpenses([stationery, taxi])).toEqual([
+      [stationery, taxi],
+    ]);
+  });
+
+  it("keeps three matches in one group and a second pair in another", () => {
+    const copy: ExpenseIdentity = {
+      ...stationery,
+      accountItemId: 3,
+      description: "コピー",
+    };
+    const morning: ExpenseIdentity = {
+      issueDate: "2026-04-02",
+      amount: 800,
+      accountItemId: 4,
+      description: "午前",
+    };
+    const afternoon: ExpenseIdentity = {
+      ...morning,
+      accountItemId: 5,
+      description: "午後",
+    };
+
+    expect(
+      groupDuplicateExpenses([stationery, taxi, copy, morning, afternoon]),
+    ).toEqual([
+      [stationery, taxi, copy],
+      [morning, afternoon],
+    ]);
+  });
+
+  it("returns no groups when the date or amount differs, or there is one row", () => {
+    expect(
+      groupDuplicateExpenses([
+        stationery,
+        { ...stationery, issueDate: "2026-04-02" },
+      ]),
+    ).toEqual([]);
+    expect(
+      groupDuplicateExpenses([{ ...stationery, amount: 1501 }, taxi]),
+    ).toEqual([]);
+    expect(groupDuplicateExpenses([stationery])).toEqual([]);
+  });
+
+  it("returns no groups for an empty list", () => {
+    expect(groupDuplicateExpenses([])).toEqual([]);
   });
 });
 
