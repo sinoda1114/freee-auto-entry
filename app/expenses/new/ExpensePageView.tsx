@@ -99,23 +99,28 @@ function RecentExpenseLimitControl({
 function RecentExpensesBody({
   expenses,
   status,
+  busy = false,
 }: {
   expenses: RecentExpenseRow[];
   status: RecentExpensesStatus;
+  busy?: boolean;
 }) {
+  const pending = busy || status === "pending";
+  const showRows = expenses.length > 0 && (busy || status === "ready");
   return (
-    <div aria-busy={status === "pending" ? true : undefined}>
-      {status === "pending" ? (
+    <div aria-busy={pending ? true : undefined}>
+      {pending ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">読み込み中…</p>
-      ) : status === "unavailable" ? (
+      ) : null}
+      {!busy && status === "unavailable" ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
           直近の経費を表示できませんでした。
         </p>
-      ) : expenses.length === 0 ? (
+      ) : !busy && !pending && expenses.length === 0 ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
           まだ登録した経費はありません。
         </p>
-      ) : (
+      ) : showRows ? (
         <ul
           tabIndex={0}
           aria-labelledby="recent-expenses-heading"
@@ -144,7 +149,7 @@ function RecentExpensesBody({
             );
           })}
         </ul>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -153,23 +158,33 @@ function RecentExpensesContent({
   loaded,
   justRegistered,
   limit,
+  busy = false,
 }: {
   loaded: RecentExpensesLoad | null;
   justRegistered: readonly RecentExpenseRow[];
   limit: RecentExpenseLimit;
+  busy?: boolean;
 }) {
   const view = presentRecentExpenses(loaded, justRegistered, limit);
-  return <RecentExpensesBody expenses={view.expenses} status={view.status} />;
+  return (
+    <RecentExpensesBody
+      expenses={view.expenses}
+      status={view.status}
+      busy={busy}
+    />
+  );
 }
 
 function RecentExpensesFromPromise({
   promise,
   justRegistered,
   limit,
+  busy = false,
 }: {
   promise: Promise<RecentExpensesLoad>;
   justRegistered: readonly RecentExpenseRow[];
   limit: RecentExpenseLimit;
+  busy?: boolean;
 }) {
   const loaded = use(promise);
   return (
@@ -177,6 +192,7 @@ function RecentExpensesFromPromise({
       loaded={loaded}
       justRegistered={justRegistered}
       limit={limit}
+      busy={busy}
     />
   );
 }
@@ -194,11 +210,13 @@ export function ExpensePageView({
     limit: RecentExpenseLimit;
     phase: "initial" | "loading" | "ready";
     loaded: RecentExpensesLoad | null;
+    loadedLimit: RecentExpenseLimit | null;
   }>({
     epoch: 0,
     limit: RECENT_EXPENSE_LIMIT,
     phase: "initial",
     loaded: null,
+    loadedLimit: null,
   });
   const requestSeq = useRef(0);
   const queryRef = useRef(query);
@@ -215,23 +233,25 @@ export function ExpensePageView({
       limit: RECENT_EXPENSE_LIMIT,
       phase: "initial",
       loaded: null,
+      loadedLimit: null,
     }));
   }
 
   function requestRecentExpenses(
     next: RecentExpenseLimit,
     epochAtRequest: number,
-    clearLoaded: boolean,
+    markLoading: boolean,
   ) {
     const token = requestSeq.current + 1;
     requestSeq.current = token;
-    if (clearLoaded) {
-      setQuery({
+    if (markLoading) {
+      setQuery((current) => ({
         epoch: epochAtRequest,
         limit: next,
         phase: "loading",
-        loaded: null,
-      });
+        loaded: current.loaded,
+        loadedLimit: current.loadedLimit,
+      }));
     }
     const apply = (loaded: RecentExpensesLoad) => {
       if (requestSeq.current !== token) {
@@ -242,18 +262,31 @@ export function ExpensePageView({
           return current;
         }
         if (
-          !clearLoaded &&
           loaded.unavailable &&
           current.loaded &&
           !current.loaded.unavailable
         ) {
-          return current;
+          return {
+            ...current,
+            limit: current.loadedLimit ?? current.limit,
+            phase: "ready",
+          };
+        }
+        if (loaded.unavailable) {
+          return {
+            epoch: current.epoch,
+            limit: RECENT_EXPENSE_LIMIT,
+            phase: "initial",
+            loaded: null,
+            loadedLimit: null,
+          };
         }
         return {
           epoch: epochAtRequest,
           limit: next,
           phase: "ready",
           loaded,
+          loadedLimit: next,
         };
       });
     };
@@ -310,17 +343,12 @@ export function ExpensePageView({
             onChange={changeRecentLimit}
           />
         </div>
-        {query.phase === "loading" ? (
-          <RecentExpensesContent
-            loaded={null}
-            justRegistered={justRegistered}
-            limit={query.limit}
-          />
-        ) : query.phase === "ready" && query.loaded ? (
+        {query.phase !== "initial" && query.loaded ? (
           <RecentExpensesContent
             loaded={query.loaded}
             justRegistered={justRegistered}
             limit={query.limit}
+            busy={query.phase === "loading"}
           />
         ) : (
           <Suspense
@@ -329,6 +357,7 @@ export function ExpensePageView({
                 loaded={null}
                 justRegistered={justRegistered}
                 limit={query.limit}
+                busy={query.phase === "loading"}
               />
             }
           >
@@ -336,6 +365,7 @@ export function ExpensePageView({
               promise={recentExpenses}
               justRegistered={justRegistered}
               limit={query.limit}
+              busy={query.phase === "loading"}
             />
           </Suspense>
         )}
@@ -348,7 +378,7 @@ export function ExpensePageView({
           onRegistered={(expense) => {
             const shown = queryRef.current;
             setJustRegistered((current) => [...current, expense]);
-            if (shown.phase === "initial") {
+            if (shown.phase !== "ready") {
               return;
             }
             requestRecentExpenses(shown.limit, shown.epoch, false);
