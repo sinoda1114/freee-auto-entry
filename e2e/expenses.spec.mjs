@@ -65,9 +65,106 @@ test.describe("経費（領収書）E2E", () => {
     ).toBeVisible();
     await expect(page.getByText("文房具")).toBeVisible();
     await expect(page.getByText("¥1,280")).toBeVisible();
+    const formBox = await page.locator("form").boundingBox();
+    const recentBox = await page
+      .getByRole("heading", { name: "最近登録した経費" })
+      .boundingBox();
+    expect(formBox).not.toBeNull();
+    expect(recentBox).not.toBeNull();
+    if (!formBox || !recentBox) {
+      throw new Error("フォームまたは最近の経費の位置が取れません。");
+    }
+    expect(recentBox.y).toBeGreaterThan(formBox.y);
     await expect(page.getByText("経費登録は対応事業所のみ利用できます")).toHaveCount(
       0,
     );
+  });
+
+  test("30件は出て、足りない件数は分かり、一覧は折りたためる", async ({
+    page,
+  }) => {
+    const shots = "test-results";
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await bootstrapE2ESession(page, {
+      companyId: E2E_SHINODA_IT_COMPANY_ID,
+    });
+    await page.goto("/expenses/new");
+    await expect(page.getByText("文房具")).toBeVisible();
+    await page.screenshot({
+      path: `${shots}/recent-expenses-below-desktop.png`,
+      fullPage: true,
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({
+      path: `${shots}/recent-expenses-below-mobile.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    const recentList = page.locator("#recent-expenses-panel");
+    await page.getByText("30件", { exact: true }).click();
+    await expect(recentList.getByRole("listitem")).toHaveCount(30);
+    await expect(page.getByText("定例474")).toBeVisible();
+    await expect(page.getByText(/件には足りません/)).toHaveCount(0);
+    await page.screenshot({
+      path: `${shots}/recent-expenses-thirty.png`,
+      fullPage: true,
+    });
+
+    const toggle = page.getByRole("button", { name: "最近登録した経費" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("文房具")).toBeHidden();
+    await page.screenshot({
+      path: `${shots}/recent-expenses-collapsed.png`,
+      fullPage: true,
+    });
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("文房具")).toBeVisible();
+
+    await page.getByText("40件", { exact: true }).click();
+    await expect(
+      page.getByText("出せた経費は32件です。40件には足りません。"),
+    ).toBeVisible();
+    await expect(recentList.getByRole("listitem")).toHaveCount(32);
+    await page.screenshot({
+      path: `${shots}/recent-expenses-shortfall.png`,
+      fullPage: true,
+    });
+  });
+
+  test("件数を変えているあいだはスケルトンが出る", async ({ page }) => {
+    const shots = "test-results";
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await bootstrapE2ESession(page, {
+      companyId: E2E_SHINODA_IT_COMPANY_ID,
+    });
+    await page.goto("/expenses/new");
+    await expect(page.getByText("文房具")).toBeVisible();
+    await page.route("**/expenses/new**", async (route) => {
+      const request = route.request();
+      if (request.method() === "POST" && request.headers()["next-action"]) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 1200);
+        });
+      }
+      await route.continue();
+    });
+
+    await page.getByText("30件", { exact: true }).click();
+    const skeleton = page.getByRole("status", { name: "読み込み中" });
+    await expect(skeleton).toBeVisible();
+    await skeleton.screenshot({
+      path: `${shots}/recent-expenses-skeleton.png`,
+    });
+    await expect(page.locator("#recent-expenses-panel").getByRole("listitem")).toHaveCount(
+      30,
+    );
+    await expect(skeleton).toHaveCount(0);
   });
 
   test("非対応事業所では経費がブロックされる", async ({ page }) => {

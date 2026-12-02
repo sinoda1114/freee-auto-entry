@@ -58,6 +58,26 @@ function yen(amount: number): string {
   return `¥${amount.toLocaleString("ja-JP")}`;
 }
 
+function RecentExpensesSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="読み込み中"
+      className="mt-2 flex flex-col gap-3"
+    >
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="animate-pulse">
+          <div className="flex items-center justify-between gap-3">
+            <div className="h-4 w-24 rounded bg-[var(--freee-border)]" />
+            <div className="h-4 w-16 rounded bg-[var(--freee-border)]" />
+          </div>
+          <div className="mt-1 h-3 w-40 rounded bg-[var(--freee-border)]" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const LIMIT_OPTION_FOCUS =
   "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--freee-blue)] has-[:focus-visible]:ring-offset-2";
 
@@ -186,9 +206,7 @@ function RecentExpensesBody({
           ))}
         </ul>
       ) : null}
-      {pending ? (
-        <p className="mt-2 text-sm text-[var(--freee-text-muted)]">読み込み中…</p>
-      ) : null}
+      {pending ? <RecentExpensesSkeleton /> : null}
       {!busy && status === "unavailable" ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
           直近の経費を表示できませんでした。
@@ -228,7 +246,7 @@ function RecentExpensesBody({
       ) : null}
       {fewerThanSelected ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
-          表示できた経費は{expenses.length}件です。
+          出せた経費は{expenses.length}件です。{limit}件には足りません。
         </p>
       ) : null}
     </div>
@@ -287,6 +305,7 @@ export function ExpensePageView({
 }: ExpensePageViewProps) {
   const [trackedCompanyId, setTrackedCompanyId] = useState(companyId);
   const [justRegistered, setJustRegistered] = useState<RecentExpenseRow[]>([]);
+  const [listOpen, setListOpen] = useState(true);
   const [query, setQuery] = useState<{
     epoch: number;
     limit: RecentExpenseLimit;
@@ -381,8 +400,11 @@ export function ExpensePageView({
     if (next === query.limit) {
       return;
     }
+    setListOpen(true);
     requestRecentExpenses(next, query.epoch, true);
   }
+
+  const listCollapsible = query.limit > RECENT_EXPENSE_LIMIT;
 
   return (
     <PageShell width="md">
@@ -409,49 +431,6 @@ export function ExpensePageView({
         </NextLink>
         で CSV 取り込み（または Android でかざし）できます。こちらも役員資金で決済します。
       </p>
-      <section
-        className="panel mt-4 px-4 py-3"
-        aria-labelledby="recent-expenses-heading"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2
-            id="recent-expenses-heading"
-            className="text-xs font-semibold text-[var(--freee-text)]"
-          >
-            最近登録した経費
-          </h2>
-          <RecentExpenseLimitControl
-            limit={query.limit}
-            onChange={changeRecentLimit}
-          />
-        </div>
-        {query.phase !== "initial" && query.loaded ? (
-          <RecentExpensesContent
-            loaded={query.loaded}
-            justRegistered={justRegistered}
-            limit={query.limit}
-            busy={query.phase === "loading"}
-          />
-        ) : (
-          <Suspense
-            fallback={
-              <RecentExpensesContent
-                loaded={null}
-                justRegistered={justRegistered}
-                limit={query.limit}
-                busy={query.phase === "loading"}
-              />
-            }
-          >
-            <RecentExpensesFromPromise
-              promise={recentExpenses}
-              justRegistered={justRegistered}
-              limit={query.limit}
-              busy={query.phase === "loading"}
-            />
-          </Suspense>
-        )}
-      </section>
       <div className="panel mt-4 px-4 py-4">
         <ExpenseForm
           companyId={companyId}
@@ -467,6 +446,67 @@ export function ExpensePageView({
           }}
         />
       </div>
+      <section
+        className="panel mt-4 px-4 py-3"
+        aria-labelledby="recent-expenses-heading"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            id="recent-expenses-heading"
+            className="text-xs font-semibold text-[var(--freee-text)]"
+          >
+            {listCollapsible ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--freee-blue)] focus-visible:ring-offset-2"
+                aria-expanded={listOpen}
+                aria-controls="recent-expenses-panel"
+                onClick={() => setListOpen((open) => !open)}
+              >
+                最近登録した経費
+                <span aria-hidden="true">{listOpen ? "▾" : "▸"}</span>
+              </button>
+            ) : (
+              "最近登録した経費"
+            )}
+          </h2>
+          <RecentExpenseLimitControl
+            limit={query.limit}
+            onChange={changeRecentLimit}
+          />
+        </div>
+        <div
+          id="recent-expenses-panel"
+          hidden={listCollapsible && !listOpen}
+        >
+          {query.phase !== "initial" && query.loaded ? (
+            <RecentExpensesContent
+              loaded={query.loaded}
+              justRegistered={justRegistered}
+              limit={query.limit}
+              busy={query.phase === "loading"}
+            />
+          ) : (
+            <Suspense
+              fallback={
+                <RecentExpensesContent
+                  loaded={null}
+                  justRegistered={justRegistered}
+                  limit={query.limit}
+                  busy={query.phase === "loading"}
+                />
+              }
+            >
+              <RecentExpensesFromPromise
+                promise={recentExpenses}
+                justRegistered={justRegistered}
+                limit={query.limit}
+                busy={query.phase === "loading"}
+              />
+            </Suspense>
+          )}
+        </div>
+      </section>
     </PageShell>
   );
 }
