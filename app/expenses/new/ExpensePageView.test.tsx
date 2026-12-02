@@ -8,10 +8,15 @@ import {
 } from "./ExpensePageView";
 
 const createExpenseActionMock = vi.fn();
+const loadRecentExpensesActionMock = vi.fn();
 
 vi.mock("./actions", () => ({
   createExpenseAction: (...args: unknown[]) => createExpenseActionMock(...args),
   ocrReceiptAction: vi.fn(),
+}));
+vi.mock("./load-recent-expenses", () => ({
+  loadRecentExpensesAction: (...args: unknown[]) =>
+    loadRecentExpensesActionMock(...args),
 }));
 vi.mock("@/lib/ui/notify", () => ({
   notifySuccess: vi.fn(),
@@ -92,6 +97,8 @@ async function renderPage(
 
 describe("ExpensePageView recent expenses", () => {
   beforeEach(() => {
+    loadRecentExpensesActionMock.mockReset();
+    createExpenseActionMock.mockReset();
     vi.clearAllMocks();
     localStorage.clear();
     Element.prototype.scrollIntoView = () => {};
@@ -132,6 +139,7 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.getByText("¥540")).toBeInTheDocument();
     expect(screen.getByText("旅費交通費 · 摘要なし")).toBeInTheDocument();
     expect(screen.queryByText("まだ登録した経費はありません。")).not.toBeInTheDocument();
+    expect(screen.getByRole("list")).toHaveAttribute("tabindex", "0");
   });
 
   it("shows a short failure message without hiding the registration form", async () => {
@@ -182,6 +190,7 @@ describe("ExpensePageView recent expenses", () => {
     await waitFor(() => {
       expect(createExpenseActionMock).toHaveBeenCalledTimes(1);
     });
+    expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
   });
 
   it("drops a just-registered row when the company changes", async () => {
@@ -335,5 +344,452 @@ describe("ExpensePageView recent expenses", () => {
 
     expect(await screen.findByText("消耗品費 · 文房具")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 遡及の備品")).toBeInTheDocument();
+  });
+
+  it("shows five expenses by default and fetches the selected count", async () => {
+    const initial = [6, 5, 4, 3, 2, 1].map((id) => ({
+      id,
+      issueDate: `2026-10-0${id}`,
+      amount: id * 100,
+      description: `初期${id}`,
+      accountItemName: "消耗品費",
+    }));
+    loadRecentExpensesActionMock.mockImplementation(
+      async (_companyId: string, count: number) => {
+      if (count === 50) {
+        return {
+          rows: [
+            {
+              id: 50,
+              issueDate: "2026-11-01",
+              amount: 5000,
+              description: "50件で取得",
+              accountItemName: "消耗品費",
+            },
+            ...initial.slice(0, 2),
+          ],
+          unavailable: false,
+        };
+      }
+      return {
+        rows: [
+          {
+            id: 15,
+            issueDate: "2026-10-15",
+            amount: 1500,
+            description: "5件で再取得",
+            accountItemName: "消耗品費",
+          },
+          ...initial.slice(0, 4),
+        ],
+        unavailable: false,
+      };
+    },
+    );
+
+    await renderPage(initial);
+
+    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "5件" }).parentElement).toHaveClass(
+      "has-[:focus-visible]:ring-2",
+    );
+    expect(screen.getByText("消耗品費 · 初期6")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+
+    expect(await screen.findByText("消耗品費 · 50件で取得")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 初期6")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 初期4")).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
+    expect(loadRecentExpensesActionMock).toHaveBeenCalledWith("11122591", 50);
+    expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("radio", { name: "5件" }));
+
+    expect(await screen.findByText("消耗品費 · 5件で再取得")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 50件で取得")).not.toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
+      "11122591",
+      5,
+    );
+  });
+
+  it("resets the display count when the company changes", async () => {
+    loadRecentExpensesActionMock.mockResolvedValue({
+      rows: [
+        {
+          id: 80,
+          issueDate: "2026-12-01",
+          amount: 800,
+          description: "別件数",
+          accountItemName: "消耗品費",
+        },
+      ],
+      unavailable: false,
+    });
+    const view = await renderPage([]);
+    fireEvent.click(screen.getByRole("radio", { name: "100件" }));
+    expect(await screen.findByText("消耗品費 · 別件数")).toBeInTheDocument();
+
+    await act(async () => {
+      view.rerender(
+        <HeroUIProvider>
+          <ExpensePageView
+            companyId="11040830"
+            accountItems={accountItems}
+            taxCodes={taxCodes}
+            recentExpenses={load([])}
+          />
+        </HeroUIProvider>,
+      );
+    });
+
+    expect(screen.queryByText("消耗品費 · 別件数")).not.toBeInTheDocument();
+    expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+  });
+
+  it("ignores a count fetch that returns after the company changes", async () => {
+    let resolveLoad: (value: RecentExpensesLoad) => void = () => {};
+    loadRecentExpensesActionMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    const view = await renderPage([]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+
+    await act(async () => {
+      view.rerender(
+        <HeroUIProvider>
+          <ExpensePageView
+            companyId="11040830"
+            accountItems={accountItems}
+            taxCodes={taxCodes}
+            recentExpenses={load([])}
+          />
+        </HeroUIProvider>,
+      );
+    });
+    await act(async () => {
+      resolveLoad({
+        rows: [
+          {
+            id: 80,
+            issueDate: "2026-12-01",
+            amount: 800,
+            description: "遅れて届いた",
+            accountItemName: "消耗品費",
+          },
+        ],
+        unavailable: false,
+      });
+    });
+
+    expect(screen.queryByText("消耗品費 · 遅れて届いた")).not.toBeInTheDocument();
+    expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+  });
+
+  it("refetches the selected count after registration and replaces the cached list", async () => {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([10]),
+    );
+    const existing = {
+      id: 1,
+      issueDate: "2026-10-01",
+      amount: 100,
+      description: "既存",
+      accountItemName: "消耗品費",
+    };
+    let resolveRefresh: (value: RecentExpensesLoad) => void = () => {};
+    loadRecentExpensesActionMock.mockResolvedValue({
+      rows: [existing],
+      unavailable: false,
+    });
+    createExpenseActionMock.mockResolvedValue({
+      status: "success",
+      dealId: 9000,
+      message: "役員資金で決済まで登録しました。",
+      registeredExpense: {
+        id: 9000,
+        issueDate: "2026-12-02",
+        amount: 880,
+        description: "自分が登録",
+        accountItemName: "消耗品費",
+      },
+    });
+
+    await renderPage([existing]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    await waitFor(() => {
+      expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+      expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
+    });
+
+    loadRecentExpensesActionMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.change(screen.getByLabelText("金額（円）"), {
+      target: { value: "880" },
+    });
+    fireEvent.change(screen.getByLabelText("摘要（任意）"), {
+      target: { value: "自分が登録" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録する" }));
+
+    expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 同僚")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
+      "11122591",
+      50,
+    );
+
+    await act(async () => {
+      resolveRefresh({
+        rows: [
+          {
+            id: 9000,
+            issueDate: "2026-12-02",
+            amount: 880,
+            description: "自分が登録",
+            accountItemName: "消耗品費",
+          },
+          {
+            id: 8000,
+            issueDate: "2026-12-01",
+            amount: 1200,
+            description: "同僚",
+            accountItemName: "消耗品費",
+          },
+          existing,
+        ],
+        unavailable: false,
+      });
+    });
+
+    expect(await screen.findByText("消耗品費 · 同僚")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+  });
+
+  it("keeps the cached list when the refresh after registration fails", async () => {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([10]),
+    );
+    const existing = {
+      id: 1,
+      issueDate: "2026-10-01",
+      amount: 100,
+      description: "既存",
+      accountItemName: "消耗品費",
+    };
+    loadRecentExpensesActionMock.mockResolvedValueOnce({
+      rows: [existing],
+      unavailable: false,
+    });
+    loadRecentExpensesActionMock.mockResolvedValueOnce({
+      rows: [],
+      unavailable: true,
+    });
+    createExpenseActionMock.mockResolvedValue({
+      status: "success",
+      dealId: 9000,
+      message: "役員資金で決済まで登録しました。",
+      registeredExpense: {
+        id: 9000,
+        issueDate: "2026-12-02",
+        amount: 880,
+        description: "自分が登録",
+        accountItemName: "消耗品費",
+      },
+    });
+
+    await renderPage([existing]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    await waitFor(() => {
+      expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.change(screen.getByLabelText("金額（円）"), {
+      target: { value: "880" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録する" }));
+
+    expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+    expect(
+      screen.queryByText("直近の経費を表示できませんでした。"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the visible rows and shows loading while a new count is fetched", async () => {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([10]),
+    );
+    const existing = {
+      id: 1,
+      issueDate: "2026-10-01",
+      amount: 100,
+      description: "既存",
+      accountItemName: "消耗品費",
+    };
+    createExpenseActionMock.mockResolvedValue({
+      status: "success",
+      dealId: 9000,
+      message: "役員資金で決済まで登録しました。",
+      registeredExpense: {
+        id: 9000,
+        issueDate: "2026-12-02",
+        amount: 880,
+        description: "自分が登録",
+        accountItemName: "消耗品費",
+      },
+    });
+    let resolveCount: (value: RecentExpensesLoad) => void = () => {};
+    loadRecentExpensesActionMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCount = resolve;
+        }),
+    );
+
+    await renderPage([existing]);
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.change(screen.getByLabelText("金額（円）"), {
+      target: { value: "880" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録する" }));
+    expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+
+    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveCount({
+        rows: [
+          {
+            id: 9000,
+            issueDate: "2026-12-02",
+            amount: 880,
+            description: "自分が登録",
+            accountItemName: "消耗品費",
+          },
+          {
+            id: 8000,
+            issueDate: "2026-12-01",
+            amount: 1200,
+            description: "同僚",
+            accountItemName: "消耗品費",
+          },
+          existing,
+        ],
+        unavailable: false,
+      });
+    });
+
+    expect(await screen.findByText("消耗品費 · 同僚")).toBeInTheDocument();
+    expect(screen.queryByText("読み込み中…")).not.toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+  });
+
+  it("does not cancel an in-flight count fetch when registration finishes", async () => {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([10]),
+    );
+    let resolveCount: (value: RecentExpensesLoad) => void = () => {};
+    loadRecentExpensesActionMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCount = resolve;
+        }),
+    );
+    createExpenseActionMock.mockResolvedValue({
+      status: "success",
+      dealId: 9000,
+      message: "役員資金で決済まで登録しました。",
+      registeredExpense: {
+        id: 9000,
+        issueDate: "2026-12-02",
+        amount: 880,
+        description: "自分が登録",
+        accountItemName: "消耗品費",
+      },
+    });
+
+    await renderPage([]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.change(screen.getByLabelText("金額（円）"), {
+      target: { value: "880" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録する" }));
+
+    expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
+    });
+
+    await act(async () => {
+      resolveCount({
+        rows: [
+          {
+            id: 50,
+            issueDate: "2026-11-01",
+            amount: 5000,
+            description: "50件で取得",
+            accountItemName: "消耗品費",
+          },
+        ],
+        unavailable: false,
+      });
+    });
+
+    expect(await screen.findByText("消耗品費 · 50件で取得")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    expect(
+      screen.queryByText("直近の経費を表示できませんでした。"),
+    ).not.toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
   });
 });

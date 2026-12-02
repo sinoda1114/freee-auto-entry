@@ -11,7 +11,7 @@ export type { RecentExpenseRow as RecentExpense } from "@/lib/expenses/recent-ex
 
 const ACCOUNTING_API_BASE = "https://api.freee.co.jp/api/1";
 const DEAL_PAGE_SIZE = 100;
-/** Suica の取引走査と同じ上限。これを超える取引は直近 5 件の対象外にする。 */
+/** Suica の取引走査と同じ上限。これを超える取引は表示件数の対象外にする。 */
 const MAX_PAGES = 30;
 
 interface ListedDeal {
@@ -182,9 +182,10 @@ function toRecentExpenses(
 export async function listRecentRegisteredExpenses(
   auth: FreeeAuth,
   accountItems: AccountItem[],
+  limit: number = RECENT_EXPENSE_LIMIT,
 ): Promise<RecentExpenseRow[]> {
   if (isE2ETestMode()) {
-    return e2eRecentExpenses;
+    return e2eRecentExpenses.slice(0, limit);
   }
 
   const tagId = await findAppMemoTagId(auth);
@@ -194,6 +195,7 @@ export async function listRecentRegisteredExpenses(
 
   // GET /api/1/deals は id 順ではない（issue_date 順）。
   // 先頭ページの id で走査方向を決めると、発生日が古い新規登録が窓の外に残る。
+  // 画面へ返すのは limit 件だけ。走査ページ数は表示件数で増やさない。
   const collected: ListedDeal[] = [];
   let totalCount = Number.POSITIVE_INFINITY;
 
@@ -211,7 +213,7 @@ export async function listRecentRegisteredExpenses(
   }
 
   return toRecentExpenses(
-    selectRecentDeals(collected, tagId, RECENT_EXPENSE_LIMIT),
+    selectRecentDeals(collected, tagId, limit),
     accountItems,
   );
 }

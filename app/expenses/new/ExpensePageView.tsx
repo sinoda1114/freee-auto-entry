@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useState } from "react";
+import { Suspense, use, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@heroui/react";
 import NextLink from "next/link";
 import { PageHeader } from "@/app/components/PageHeader";
@@ -8,14 +8,16 @@ import { PageShell } from "@/app/components/PageShell";
 import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
 import {
   mergeRecentExpenses,
+  RECENT_EXPENSE_LIMIT,
+  RECENT_EXPENSE_LIMITS,
+  type RecentExpenseLimit,
   type RecentExpenseRow,
+  type RecentExpensesLoad,
 } from "@/lib/expenses/recent-expense-list";
 import { ExpenseForm } from "./ExpenseForm";
+import { loadRecentExpensesAction } from "./load-recent-expenses";
 
-export interface RecentExpensesLoad {
-  rows: RecentExpenseRow[];
-  unavailable: boolean;
-}
+export type { RecentExpensesLoad };
 
 type RecentExpensesStatus = "pending" | "unavailable" | "ready";
 
@@ -29,9 +31,10 @@ interface ExpensePageViewProps {
 function presentRecentExpenses(
   loaded: RecentExpensesLoad | null,
   justRegistered: readonly RecentExpenseRow[],
+  limit: RecentExpenseLimit,
 ): { expenses: RecentExpenseRow[]; status: RecentExpensesStatus } {
   if (loaded === null) {
-    const expenses = mergeRecentExpenses([], justRegistered);
+    const expenses = mergeRecentExpenses([], justRegistered, limit);
     return {
       expenses,
       status: expenses.length > 0 ? "ready" : "pending",
@@ -41,6 +44,7 @@ function presentRecentExpenses(
   const expenses = mergeRecentExpenses(
     loaded.unavailable ? [] : loaded.rows,
     justRegistered,
+    limit,
   );
   return {
     expenses,
@@ -53,37 +57,75 @@ function yen(amount: number): string {
   return `¥${amount.toLocaleString("ja-JP")}`;
 }
 
-function RecentExpenses({
+const LIMIT_OPTION_FOCUS =
+  "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--freee-blue)] has-[:focus-visible]:ring-offset-2";
+
+function RecentExpenseLimitControl({
+  limit,
+  onChange,
+}: {
+  limit: RecentExpenseLimit;
+  onChange: (limit: RecentExpenseLimit) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1" role="radiogroup" aria-label="表示件数">
+      {RECENT_EXPENSE_LIMITS.map((option) => {
+        const selected = option === limit;
+        return (
+          <label
+            key={option}
+            className={
+              selected
+                ? `rounded-md bg-[var(--freee-blue)] px-2 py-0.5 text-xs font-semibold text-white ${LIMIT_OPTION_FOCUS}`
+                : `rounded-md px-2 py-0.5 text-xs font-semibold text-[var(--freee-text-muted)] ${LIMIT_OPTION_FOCUS}`
+            }
+          >
+            <input
+              className="sr-only"
+              type="radio"
+              name="recent-expense-limit"
+              value={option}
+              checked={option === limit}
+              onChange={() => onChange(option)}
+            />
+            {option}件
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function RecentExpensesBody({
   expenses,
   status,
+  busy = false,
 }: {
   expenses: RecentExpenseRow[];
   status: RecentExpensesStatus;
+  busy?: boolean;
 }) {
+  const pending = busy || status === "pending";
+  const showRows = expenses.length > 0 && (busy || status === "ready");
   return (
-    <section
-      className="panel mt-4 px-4 py-3"
-      aria-labelledby="recent-expenses-heading"
-      aria-busy={status === "pending" ? true : undefined}
-    >
-      <h2
-        id="recent-expenses-heading"
-        className="text-xs font-semibold text-[var(--freee-text)]"
-      >
-        最近登録した経費
-      </h2>
-      {status === "pending" ? (
+    <div aria-busy={pending ? true : undefined}>
+      {pending ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">読み込み中…</p>
-      ) : status === "unavailable" ? (
+      ) : null}
+      {!busy && status === "unavailable" ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
           直近の経費を表示できませんでした。
         </p>
-      ) : expenses.length === 0 ? (
+      ) : !busy && !pending && expenses.length === 0 ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">
           まだ登録した経費はありません。
         </p>
-      ) : (
-        <ul className="mt-2 flex flex-col gap-2">
+      ) : showRows ? (
+        <ul
+          tabIndex={0}
+          aria-labelledby="recent-expenses-heading"
+          className="mt-2 flex max-h-60 flex-col gap-2 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--freee-blue)] focus-visible:ring-offset-2"
+        >
           {expenses.map((expense) => {
             const detail = [
               expense.accountItemName,
@@ -107,30 +149,52 @@ function RecentExpenses({
             );
           })}
         </ul>
-      )}
-    </section>
+      ) : null}
+    </div>
   );
 }
 
-function RecentExpensesFallback({
+function RecentExpensesContent({
+  loaded,
   justRegistered,
+  limit,
+  busy = false,
 }: {
+  loaded: RecentExpensesLoad | null;
   justRegistered: readonly RecentExpenseRow[];
+  limit: RecentExpenseLimit;
+  busy?: boolean;
 }) {
-  const view = presentRecentExpenses(null, justRegistered);
-  return <RecentExpenses expenses={view.expenses} status={view.status} />;
+  const view = presentRecentExpenses(loaded, justRegistered, limit);
+  return (
+    <RecentExpensesBody
+      expenses={view.expenses}
+      status={view.status}
+      busy={busy}
+    />
+  );
 }
 
 function RecentExpensesFromPromise({
   promise,
   justRegistered,
+  limit,
+  busy = false,
 }: {
   promise: Promise<RecentExpensesLoad>;
   justRegistered: readonly RecentExpenseRow[];
+  limit: RecentExpenseLimit;
+  busy?: boolean;
 }) {
   const loaded = use(promise);
-  const view = presentRecentExpenses(loaded, justRegistered);
-  return <RecentExpenses expenses={view.expenses} status={view.status} />;
+  return (
+    <RecentExpensesContent
+      loaded={loaded}
+      justRegistered={justRegistered}
+      limit={limit}
+      busy={busy}
+    />
+  );
 }
 
 export function ExpensePageView({
@@ -141,9 +205,101 @@ export function ExpensePageView({
 }: ExpensePageViewProps) {
   const [trackedCompanyId, setTrackedCompanyId] = useState(companyId);
   const [justRegistered, setJustRegistered] = useState<RecentExpenseRow[]>([]);
+  const [query, setQuery] = useState<{
+    epoch: number;
+    limit: RecentExpenseLimit;
+    phase: "initial" | "loading" | "ready";
+    loaded: RecentExpensesLoad | null;
+    loadedLimit: RecentExpenseLimit | null;
+  }>({
+    epoch: 0,
+    limit: RECENT_EXPENSE_LIMIT,
+    phase: "initial",
+    loaded: null,
+    loadedLimit: null,
+  });
+  const requestSeq = useRef(0);
+  const queryRef = useRef(query);
+  // 登録完了の microtask は passive effect より先に走る。
+  // 件数変更の commit 後、その完了が古い件数を見ないようにする。
+  useLayoutEffect(() => {
+    queryRef.current = query;
+  }, [query]);
   if (trackedCompanyId !== companyId) {
     setTrackedCompanyId(companyId);
     setJustRegistered([]);
+    setQuery((current) => ({
+      epoch: current.epoch + 1,
+      limit: RECENT_EXPENSE_LIMIT,
+      phase: "initial",
+      loaded: null,
+      loadedLimit: null,
+    }));
+  }
+
+  function requestRecentExpenses(
+    next: RecentExpenseLimit,
+    epochAtRequest: number,
+    markLoading: boolean,
+  ) {
+    const token = requestSeq.current + 1;
+    requestSeq.current = token;
+    if (markLoading) {
+      setQuery((current) => ({
+        epoch: epochAtRequest,
+        limit: next,
+        phase: "loading",
+        loaded: current.loaded,
+        loadedLimit: current.loadedLimit,
+      }));
+    }
+    const apply = (loaded: RecentExpensesLoad) => {
+      if (requestSeq.current !== token) {
+        return;
+      }
+      setQuery((current) => {
+        if (current.epoch !== epochAtRequest || current.limit !== next) {
+          return current;
+        }
+        if (
+          loaded.unavailable &&
+          current.loaded &&
+          !current.loaded.unavailable
+        ) {
+          return {
+            ...current,
+            limit: current.loadedLimit ?? current.limit,
+            phase: "ready",
+          };
+        }
+        if (loaded.unavailable) {
+          return {
+            epoch: current.epoch,
+            limit: RECENT_EXPENSE_LIMIT,
+            phase: "initial",
+            loaded: null,
+            loadedLimit: null,
+          };
+        }
+        return {
+          epoch: epochAtRequest,
+          limit: next,
+          phase: "ready",
+          loaded,
+          loadedLimit: next,
+        };
+      });
+    };
+    void loadRecentExpensesAction(companyId, next).then(apply, () =>
+      apply({ rows: [], unavailable: true }),
+    );
+  }
+
+  function changeRecentLimit(next: RecentExpenseLimit) {
+    if (next === query.limit) {
+      return;
+    }
+    requestRecentExpenses(next, query.epoch, true);
   }
 
   return (
@@ -171,21 +327,61 @@ export function ExpensePageView({
         </NextLink>
         で CSV 取り込み（または Android でかざし）できます。こちらも役員資金で決済します。
       </p>
-      <Suspense
-        fallback={<RecentExpensesFallback justRegistered={justRegistered} />}
+      <section
+        className="panel mt-4 px-4 py-3"
+        aria-labelledby="recent-expenses-heading"
       >
-        <RecentExpensesFromPromise
-          promise={recentExpenses}
-          justRegistered={justRegistered}
-        />
-      </Suspense>
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="recent-expenses-heading"
+            className="text-xs font-semibold text-[var(--freee-text)]"
+          >
+            最近登録した経費
+          </h2>
+          <RecentExpenseLimitControl
+            limit={query.limit}
+            onChange={changeRecentLimit}
+          />
+        </div>
+        {query.phase !== "initial" && query.loaded ? (
+          <RecentExpensesContent
+            loaded={query.loaded}
+            justRegistered={justRegistered}
+            limit={query.limit}
+            busy={query.phase === "loading"}
+          />
+        ) : (
+          <Suspense
+            fallback={
+              <RecentExpensesContent
+                loaded={null}
+                justRegistered={justRegistered}
+                limit={query.limit}
+                busy={query.phase === "loading"}
+              />
+            }
+          >
+            <RecentExpensesFromPromise
+              promise={recentExpenses}
+              justRegistered={justRegistered}
+              limit={query.limit}
+              busy={query.phase === "loading"}
+            />
+          </Suspense>
+        )}
+      </section>
       <div className="panel mt-4 px-4 py-4">
         <ExpenseForm
           companyId={companyId}
           accountItems={accountItems}
           taxCodes={taxCodes}
           onRegistered={(expense) => {
+            const shown = queryRef.current;
             setJustRegistered((current) => [...current, expense]);
+            if (shown.phase !== "ready") {
+              return;
+            }
+            requestRecentExpenses(shown.limit, shown.epoch, false);
           }}
         />
       </div>
