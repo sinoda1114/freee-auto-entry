@@ -137,6 +137,7 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.getByText("¥540")).toBeInTheDocument();
     expect(screen.getByText("旅費交通費 · 摘要なし")).toBeInTheDocument();
     expect(screen.queryByText("まだ登録した経費はありません。")).not.toBeInTheDocument();
+    expect(screen.getByRole("list")).toHaveAttribute("tabindex", "0");
   });
 
   it("shows a short failure message without hiding the registration form", async () => {
@@ -187,6 +188,7 @@ describe("ExpensePageView recent expenses", () => {
     await waitFor(() => {
       expect(createExpenseActionMock).toHaveBeenCalledTimes(1);
     });
+    expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
   });
 
   it("drops a just-registered row when the company changes", async () => {
@@ -386,6 +388,9 @@ describe("ExpensePageView recent expenses", () => {
     await renderPage(initial);
 
     expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "5件" }).parentElement).toHaveClass(
+      "has-[:focus-visible]:ring-2",
+    );
     expect(screen.getByText("消耗品費 · 初期6")).toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
@@ -487,5 +492,153 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.queryByText("消耗品費 · 遅れて届いた")).not.toBeInTheDocument();
     expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "5件" })).toBeChecked();
+  });
+
+  it("refetches the selected count after registration and replaces the cached list", async () => {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([10]),
+    );
+    const existing = {
+      id: 1,
+      issueDate: "2026-10-01",
+      amount: 100,
+      description: "既存",
+      accountItemName: "消耗品費",
+    };
+    let resolveRefresh: (value: RecentExpensesLoad) => void = () => {};
+    loadRecentExpensesActionMock.mockResolvedValue({
+      rows: [existing],
+      unavailable: false,
+    });
+    createExpenseActionMock.mockResolvedValue({
+      status: "success",
+      dealId: 9000,
+      message: "役員資金で決済まで登録しました。",
+      registeredExpense: {
+        id: 9000,
+        issueDate: "2026-12-02",
+        amount: 880,
+        description: "自分が登録",
+        accountItemName: "消耗品費",
+      },
+    });
+
+    await renderPage([existing]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    expect(await screen.findByText("消耗品費 · 既存")).toBeInTheDocument();
+    expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
+
+    loadRecentExpensesActionMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.change(screen.getByLabelText("金額（円）"), {
+      target: { value: "880" },
+    });
+    fireEvent.change(screen.getByLabelText("摘要（任意）"), {
+      target: { value: "自分が登録" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録する" }));
+
+    expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+    expect(screen.queryByText("消耗品費 · 同僚")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
+      "11122591",
+      50,
+    );
+
+    await act(async () => {
+      resolveRefresh({
+        rows: [
+          {
+            id: 9000,
+            issueDate: "2026-12-02",
+            amount: 880,
+            description: "自分が登録",
+            accountItemName: "消耗品費",
+          },
+          {
+            id: 8000,
+            issueDate: "2026-12-01",
+            amount: 1200,
+            description: "同僚",
+            accountItemName: "消耗品費",
+          },
+          existing,
+        ],
+        unavailable: false,
+      });
+    });
+
+    expect(await screen.findByText("消耗品費 · 同僚")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+  });
+
+  it("keeps the cached list when the refresh after registration fails", async () => {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([10]),
+    );
+    const existing = {
+      id: 1,
+      issueDate: "2026-10-01",
+      amount: 100,
+      description: "既存",
+      accountItemName: "消耗品費",
+    };
+    loadRecentExpensesActionMock.mockResolvedValueOnce({
+      rows: [existing],
+      unavailable: false,
+    });
+    loadRecentExpensesActionMock.mockResolvedValueOnce({
+      rows: [],
+      unavailable: true,
+    });
+    createExpenseActionMock.mockResolvedValue({
+      status: "success",
+      dealId: 9000,
+      message: "役員資金で決済まで登録しました。",
+      registeredExpense: {
+        id: 9000,
+        issueDate: "2026-12-02",
+        amount: 880,
+        description: "自分が登録",
+        accountItemName: "消耗品費",
+      },
+    });
+
+    await renderPage([existing]);
+    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    expect(await screen.findByText("消耗品費 · 既存")).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.change(screen.getByLabelText("金額（円）"), {
+      target: { value: "880" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録する" }));
+
+    expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
+    expect(
+      screen.queryByText("直近の経費を表示できませんでした。"),
+    ).not.toBeInTheDocument();
   });
 });

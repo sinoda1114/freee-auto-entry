@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useRef, useState } from "react";
+import { Suspense, use, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@heroui/react";
 import NextLink from "next/link";
 import { PageHeader } from "@/app/components/PageHeader";
@@ -57,6 +57,9 @@ function yen(amount: number): string {
   return `¥${amount.toLocaleString("ja-JP")}`;
 }
 
+const LIMIT_OPTION_FOCUS =
+  "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--freee-blue)] has-[:focus-visible]:ring-offset-2";
+
 function RecentExpenseLimitControl({
   limit,
   onChange,
@@ -73,8 +76,8 @@ function RecentExpenseLimitControl({
             key={option}
             className={
               selected
-                ? "rounded-md bg-[var(--freee-blue)] px-2 py-0.5 text-xs font-semibold text-white"
-                : "rounded-md px-2 py-0.5 text-xs font-semibold text-[var(--freee-text-muted)]"
+                ? `rounded-md bg-[var(--freee-blue)] px-2 py-0.5 text-xs font-semibold text-white ${LIMIT_OPTION_FOCUS}`
+                : `rounded-md px-2 py-0.5 text-xs font-semibold text-[var(--freee-text-muted)] ${LIMIT_OPTION_FOCUS}`
             }
           >
             <input
@@ -113,7 +116,11 @@ function RecentExpensesBody({
           まだ登録した経費はありません。
         </p>
       ) : (
-        <ul className="mt-2 flex max-h-60 flex-col gap-2 overflow-y-auto">
+        <ul
+          tabIndex={0}
+          aria-labelledby="recent-expenses-heading"
+          className="mt-2 flex max-h-60 flex-col gap-2 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--freee-blue)] focus-visible:ring-offset-2"
+        >
           {expenses.map((expense) => {
             const detail = [
               expense.accountItemName,
@@ -194,6 +201,12 @@ export function ExpensePageView({
     loaded: null,
   });
   const requestSeq = useRef(0);
+  const queryRef = useRef(query);
+  // 登録完了の microtask は passive effect より先に走る。
+  // 件数変更の commit 後、その完了が古い件数を見ないようにする。
+  useLayoutEffect(() => {
+    queryRef.current = query;
+  }, [query]);
   if (trackedCompanyId !== companyId) {
     setTrackedCompanyId(companyId);
     setJustRegistered([]);
@@ -205,25 +218,35 @@ export function ExpensePageView({
     }));
   }
 
-  function changeRecentLimit(next: RecentExpenseLimit) {
-    if (next === query.limit) {
-      return;
-    }
+  function requestRecentExpenses(
+    next: RecentExpenseLimit,
+    epochAtRequest: number,
+    clearLoaded: boolean,
+  ) {
     const token = requestSeq.current + 1;
     requestSeq.current = token;
-    const epochAtRequest = query.epoch;
-    setQuery({
-      epoch: epochAtRequest,
-      limit: next,
-      phase: "loading",
-      loaded: null,
-    });
+    if (clearLoaded) {
+      setQuery({
+        epoch: epochAtRequest,
+        limit: next,
+        phase: "loading",
+        loaded: null,
+      });
+    }
     const apply = (loaded: RecentExpensesLoad) => {
       if (requestSeq.current !== token) {
         return;
       }
       setQuery((current) => {
-        if (current.epoch !== epochAtRequest) {
+        if (current.epoch !== epochAtRequest || current.limit !== next) {
+          return current;
+        }
+        if (
+          !clearLoaded &&
+          loaded.unavailable &&
+          current.loaded &&
+          !current.loaded.unavailable
+        ) {
           return current;
         }
         return {
@@ -237,6 +260,13 @@ export function ExpensePageView({
     void loadRecentExpensesAction(companyId, next).then(apply, () =>
       apply({ rows: [], unavailable: true }),
     );
+  }
+
+  function changeRecentLimit(next: RecentExpenseLimit) {
+    if (next === query.limit) {
+      return;
+    }
+    requestRecentExpenses(next, query.epoch, true);
   }
 
   return (
@@ -281,7 +311,11 @@ export function ExpensePageView({
           />
         </div>
         {query.phase === "loading" ? (
-          <RecentExpensesBody expenses={[]} status="pending" />
+          <RecentExpensesContent
+            loaded={null}
+            justRegistered={justRegistered}
+            limit={query.limit}
+          />
         ) : query.phase === "ready" && query.loaded ? (
           <RecentExpensesContent
             loaded={query.loaded}
@@ -312,7 +346,12 @@ export function ExpensePageView({
           accountItems={accountItems}
           taxCodes={taxCodes}
           onRegistered={(expense) => {
+            const shown = queryRef.current;
             setJustRegistered((current) => [...current, expense]);
+            if (shown.phase === "initial") {
+              return;
+            }
+            requestRecentExpenses(shown.limit, shown.epoch, false);
           }}
         />
       </div>
