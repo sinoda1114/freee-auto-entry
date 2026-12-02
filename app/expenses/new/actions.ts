@@ -113,6 +113,17 @@ export async function createExpenseAction(
       ? findDuplicateExpenses({ issueDate, amount }, existing)
       : [];
     if (matches.length > 0) {
+      let accountItemNames = new Map<number, string>();
+      try {
+        const namedItems = await getAccountItems(auth, {
+          includeUnavailable: true,
+        });
+        accountItemNames = new Map(
+          namedItems.map((item) => [item.id, item.name]),
+        );
+      } catch {
+        accountItemNames = new Map();
+      }
       return {
         status: "duplicate",
         duplicates: {
@@ -120,6 +131,7 @@ export async function createExpenseAction(
           amount,
           matches: matches.map((row) => ({
             accountItemId: row.accountItemId,
+            accountItemName: accountItemNames.get(row.accountItemId) ?? null,
             description: row.description,
           })),
         },

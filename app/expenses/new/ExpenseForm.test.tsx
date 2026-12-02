@@ -200,8 +200,16 @@ describe("ExpenseForm duplicate warning", () => {
         issueDate: "2026-04-01",
         amount: 1500,
         matches: [
-          { accountItemId: 20, description: "タクシー" },
-          { accountItemId: 30, description: null },
+          {
+            accountItemId: 20,
+            accountItemName: "旅費交通費",
+            description: "タクシー",
+          },
+          {
+            accountItemId: 30,
+            accountItemName: "旧交通費",
+            description: null,
+          },
         ],
       },
     });
@@ -209,11 +217,7 @@ describe("ExpenseForm duplicate warning", () => {
     render(
       <ExpenseForm
         companyId="11122591"
-        accountItems={[
-          { id: 10, name: "消耗品費", defaultTaxCode: 136 },
-          { id: 20, name: "旅費交通費", defaultTaxCode: 136 },
-          { id: 30, name: "交通費", defaultTaxCode: 136 },
-        ]}
+        accountItems={[{ id: 10, name: "消耗品費", defaultTaxCode: 136 }]}
         taxCodes={taxCodes}
       />,
     );
@@ -231,7 +235,8 @@ describe("ExpenseForm duplicate warning", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("同じ発生日・同じ金額の経費が既にあります");
     expect(screen.getByText("タクシー · 旅費交通費")).toBeInTheDocument();
-    expect(screen.getByText("摘要なし · 交通費")).toBeInTheDocument();
+    expect(screen.getByText("摘要なし · 旧交通費")).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "旅費交通費" })).not.toBeInTheDocument();
 
     await user.clear(screen.getByLabelText("金額（円）"));
     await user.type(screen.getByLabelText("金額（円）"), "1501");

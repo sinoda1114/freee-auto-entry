@@ -7,6 +7,7 @@ export interface ExpenseIdentity {
 
 export interface ExpenseDuplicateMatch {
   accountItemId: number;
+  accountItemName: string | null;
   description: string | null;
 }
 

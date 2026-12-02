@@ -35,6 +35,30 @@ describe("accounting API client", () => {
     expect(init.headers.Authorization).toBe("Bearer token-abc");
   });
 
+  it("keeps unavailable account items only when the caller asks for them", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        account_items: [
+          { id: 1, name: "消耗品費", default_tax_code: 136, available: true },
+          { id: 2, name: "旧科目", default_tax_code: 136, available: false },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAccountItems(auth)).resolves.toEqual([
+      { id: 1, name: "消耗品費", defaultTaxCode: 136 },
+    ]);
+    await expect(
+      getAccountItems(auth, { includeUnavailable: true }),
+    ).resolves.toEqual([
+      { id: 1, name: "消耗品費", defaultTaxCode: 136 },
+      { id: 2, name: "旧科目", defaultTaxCode: 136 },
+    ]);
+  });
+
   it("resolveTaxNameForAccountItem maps default tax code to the Japanese label", () => {
     const items = [{ id: 1, name: "通信費", defaultTaxCode: 136 }];
     const taxes = [{ code: 136, name: "課対仕入10%" }];

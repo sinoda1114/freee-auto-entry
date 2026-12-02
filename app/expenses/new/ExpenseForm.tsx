@@ -820,18 +820,14 @@ export function ExpenseForm({
             摘要や勘定科目が違っていても、この発生日と金額の登録があります。このまま登録すると、経費がもう1件増えます。
           </p>
           <ul className="list-disc pl-5 text-sm text-amber-950 dark:text-amber-100">
-            {duplicateWarning.matches.map((match, index) => {
-              const accountName =
-                accountItems.find((item) => item.id === match.accountItemId)
-                  ?.name ?? "勘定科目不明";
-              return (
-                <li
-                  key={`${match.accountItemId}:${match.description ?? ""}:${index}`}
-                >
-                  {match.description ?? "摘要なし"} · {accountName}
-                </li>
-              );
-            })}
+            {duplicateWarning.matches.map((match, index) => (
+              <li
+                key={`${match.accountItemId}:${match.description ?? ""}:${index}`}
+              >
+                {match.description ?? "摘要なし"} ·{" "}
+                {match.accountItemName ?? "勘定科目不明"}
+              </li>
+            ))}
           </ul>
           <div className="flex flex-wrap gap-2">
             <button
