@@ -28,7 +28,7 @@ interface DealPage {
   totalCount: number;
 }
 
-const e2eRecentExpenses: RecentExpenseRow[] = [
+const e2eNamedExpenses: RecentExpenseRow[] = [
   {
     id: 503,
     issueDate: "2026-10-08",
@@ -50,6 +50,20 @@ const e2eRecentExpenses: RecentExpenseRow[] = [
     description: "通信費 10月",
     accountItemName: "通信費",
   },
+];
+
+const e2eRecentExpenses: RecentExpenseRow[] = [
+  ...e2eNamedExpenses,
+  ...Array.from({ length: 29 }, (_, index): RecentExpenseRow => {
+    const id = 500 - index;
+    return {
+      id,
+      issueDate: "2026-09-01",
+      amount: 1000 + id,
+      description: `定例${id}`,
+      accountItemName: "消耗品費",
+    };
+  }),
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {

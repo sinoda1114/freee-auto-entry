@@ -1,4 +1,5 @@
 import { HeroUIProvider } from "@heroui/react";
+import userEvent from "@testing-library/user-event";
 import { act, fireEvent, render, screen, waitFor } from "@/test/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
@@ -190,6 +191,12 @@ describe("ExpensePageView recent expenses", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "経費を登録" })).toBeInTheDocument();
+    const register = screen.getByRole("button", { name: "登録する" });
+    const recent = screen.getByRole("heading", { name: "最近登録した経費" });
+    expect(
+      register.compareDocumentPosition(recent) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("shows fewer than five registered expenses with date, amount, account, and description", async () => {
@@ -217,7 +224,9 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.getByText("¥540")).toBeInTheDocument();
     expect(screen.getByText("旅費交通費 · 摘要なし")).toBeInTheDocument();
     expect(screen.queryByText("まだ登録した経費はありません。")).not.toBeInTheDocument();
-    expect(screen.getByText("表示できた経費は2件です。")).toBeInTheDocument();
+    expect(
+      screen.getByText("出せた経費は2件です。10件には足りません。"),
+    ).toBeInTheDocument();
   });
 
   it("shows a short failure message without hiding the registration form", async () => {
@@ -385,7 +394,7 @@ describe("ExpensePageView recent expenses", () => {
       />,
     );
 
-    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "登録する" })).toBeInTheDocument();
     expect(
       screen.queryByText("まだ登録した経費はありません。"),
@@ -403,7 +412,9 @@ describe("ExpensePageView recent expenses", () => {
     expect(
       await screen.findByText("消耗品費 · 遡及の備品"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("読み込み中…")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "読み込み中" }),
+    ).not.toBeInTheDocument();
 
     await act(async () => {
       resolveList({
@@ -544,7 +555,7 @@ describe("ExpensePageView recent expenses", () => {
     );
     const view = await renderPage([]);
     fireEvent.click(screen.getByRole("radio", { name: "50件" }));
-    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
 
     await act(async () => {
       view.rerender(
@@ -775,7 +786,7 @@ describe("ExpensePageView recent expenses", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "50件" }));
 
-    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 自分が登録")).toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
@@ -804,7 +815,9 @@ describe("ExpensePageView recent expenses", () => {
     });
 
     expect(await screen.findByText("消耗品費 · 同僚")).toBeInTheDocument();
-    expect(screen.queryByText("読み込み中…")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "読み込み中" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
   });
 
@@ -835,7 +848,7 @@ describe("ExpensePageView recent expenses", () => {
 
     await renderPage([]);
     fireEvent.click(screen.getByRole("radio", { name: "50件" }));
-    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
     fireEvent.change(screen.getByLabelText("発生日"), {
@@ -847,7 +860,7 @@ describe("ExpensePageView recent expenses", () => {
     fireEvent.click(screen.getByRole("button", { name: "登録する" }));
 
     expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
-    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
     await waitFor(() => {
       expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
     });
@@ -900,7 +913,7 @@ describe("ExpensePageView recent expenses", () => {
     });
     expect(screen.getByText("消耗品費 · 行50")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 行1")).toBeInTheDocument();
-    expect(screen.queryByText(/表示できた経費は/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/件には足りません/)).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
       "11122591",
       50,
@@ -915,7 +928,7 @@ describe("ExpensePageView recent expenses", () => {
     });
     expect(screen.getByText("消耗品費 · 行100")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 行1")).toBeInTheDocument();
-    expect(screen.queryByText(/表示できた経費は/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/件には足りません/)).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenLastCalledWith(
       "11122591",
       100,
@@ -937,8 +950,48 @@ describe("ExpensePageView recent expenses", () => {
     await renderPage([]);
     fireEvent.click(screen.getByRole("radio", { name: "50件" }));
 
-    expect(await screen.findByText("表示できた経費は3件です。")).toBeInTheDocument();
+    expect(
+      await screen.findByText("出せた経費は3件です。50件には足りません。"),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
+  });
+
+  it("folds the longer list from the keyboard", async () => {
+    const user = userEvent.setup();
+    loadRecentExpensesActionMock.mockResolvedValue({
+      rows: Array.from({ length: 12 }, (_, index) => {
+        const id = 12 - index;
+        return {
+          id,
+          issueDate: "2026-11-01",
+          amount: 100,
+          description: `行${id}`,
+          accountItemName: "消耗品費",
+        };
+      }),
+      unavailable: false,
+    });
+
+    await renderPage([]);
+    expect(
+      screen.queryByRole("button", { name: "最近登録した経費" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "20件" }));
+    expect(await screen.findByText("消耗品費 · 行12")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "最近登録した経費" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-controls", "recent-expenses-panel");
+
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("listitem")).toHaveLength(12);
+    expect(screen.getByText("消耗品費 · 行12")).toBeInTheDocument();
   });
 });

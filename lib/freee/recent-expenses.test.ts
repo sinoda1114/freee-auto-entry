@@ -60,6 +60,18 @@ describe("selectRecentDeals", () => {
 });
 
 describe("listRecentRegisteredExpenses", () => {
+  it("returns thirty e2e rows and stops at the fixture when asked for more", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "1");
+
+    const thirty = await listRecentRegisteredExpenses(auth, accountItems, 30);
+    const forty = await listRecentRegisteredExpenses(auth, accountItems, 40);
+
+    expect(thirty).toHaveLength(30);
+    expect(thirty[0]?.description).toBe("文房具");
+    expect(forty).toHaveLength(32);
+    expect(new Set(forty.map((row) => row.id)).size).toBe(32);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
