@@ -73,12 +73,14 @@ export function ExpenseForm({
   const [accountItemId, setAccountItemId] = useState("");
   const issueDateRef = useRef(issueDate);
   const accountItemIdRef = useRef(accountItemId);
+  const [accountInputValue, setAccountInputValue] = useState("");
+  const [taxCode, setTaxCode] = useState("");
+  const taxCodeRef = useRef(taxCode);
   useLayoutEffect(() => {
     issueDateRef.current = issueDate;
     accountItemIdRef.current = accountItemId;
-  }, [issueDate, accountItemId]);
-  const [accountInputValue, setAccountInputValue] = useState("");
-  const [taxCode, setTaxCode] = useState("");
+    taxCodeRef.current = taxCode;
+  }, [issueDate, accountItemId, taxCode]);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [receiptId, setReceiptId] = useState<number | null>(null);
@@ -175,16 +177,25 @@ export function ExpenseForm({
     setTaxCode(taxCodeForAccount(value, issueDate));
   }
 
+  function rematchAutoTax(
+    accountId: string,
+    previousDate: string,
+    nextDate: string,
+    currentTax: string,
+  ) {
+    if (accountId === "") {
+      return;
+    }
+    if (currentTax !== taxCodeForAccount(accountId, previousDate)) {
+      return;
+    }
+    setTaxCode(taxCodeForAccount(accountId, nextDate));
+  }
+
   function handleIssueDateChange(value: string) {
     const previousDate = issueDate;
     setIssueDate(value);
-    if (accountItemId === "" || taxCode === "") {
-      return;
-    }
-    if (taxCode !== taxCodeForAccount(accountItemId, previousDate)) {
-      return;
-    }
-    setTaxCode(taxCodeForAccount(accountItemId, value));
+    rematchAutoTax(accountItemId, previousDate, value, taxCode);
   }
 
   function applyOcrResult(ocr: OcrResult) {
@@ -203,6 +214,8 @@ export function ExpenseForm({
       filled.push("摘要");
     }
 
+    const previousDate = issueDateRef.current;
+    const currentTax = taxCodeRef.current;
     const currentAccountId = accountItemIdRef.current;
     const matchedAccount =
       ocr.accountItemName != null
@@ -234,6 +247,8 @@ export function ExpenseForm({
       filled.push("税区分");
     } else if (matchedAccount && String(matchedAccount.id) !== currentAccountId) {
       setTaxCode("");
+    } else if (ocr.issueDate && !matchedAccount) {
+      rematchAutoTax(currentAccountId, previousDate, ocr.issueDate, currentTax);
     }
 
     setOcrFilledLabels(filled);

@@ -278,6 +278,10 @@ describe("ExpenseForm tax auto select", () => {
     fireEvent.change(issueDate, { target: { value: "2018-05-01" } });
     expect(tax).toHaveValue("");
     expect(screen.getByText(/税区分が未選択/)).toBeInTheDocument();
+
+    fireEvent.change(issueDate, { target: { value: "2026-12-02" } });
+    expect(tax).toHaveValue("136");
+    expect(screen.queryByText(/税区分が未選択/)).not.toBeInTheDocument();
   });
 
   it("fills the dated tax from OCR when the receipt names no tax", async () => {
@@ -399,6 +403,82 @@ describe("ExpenseForm tax auto select", () => {
       expect(screen.getByLabelText("税区分")).toHaveValue("");
     });
     expect(screen.getByText(/税区分が未選択/)).toBeInTheDocument();
+  });
+
+  it("rematches the selected account when OCR returns only a date", async () => {
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "success",
+      receiptId: 13,
+      ocrResult: {
+        issueDate: "2018-05-01",
+        amount: null,
+        description: null,
+        accountItemName: null,
+        taxName: null,
+      },
+    });
+    renderMixed();
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "広告宣伝費" }));
+    expect(screen.getByLabelText("税区分")).toHaveValue("136");
+
+    pasteOn(
+      document.body,
+      clipboardWith(new File(["png"], "shot.png", { type: "image/png" })),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("発生日")).toHaveValue("2018-05-01");
+      expect(screen.getByLabelText("税区分")).toHaveValue("108");
+    });
+  });
+
+  it("keeps a manual tax when OCR returns only a date", async () => {
+    localStorage.setItem(
+      "expense.accountItems.recent.11122591",
+      JSON.stringify([5]),
+    );
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "success",
+      receiptId: 14,
+      ocrResult: {
+        issueDate: "2018-05-01",
+        amount: null,
+        description: null,
+        accountItemName: null,
+        taxName: null,
+      },
+    });
+    render(
+      <ExpenseForm
+        companyId="11122591"
+        accountItems={[{ id: 5, name: "広告宣伝費", defaultTaxCode: 34 }]}
+        taxCodes={[
+          { code: 108, name: "課対仕入8%" },
+          { code: 136, name: "課対仕入10%" },
+          { code: 129, name: "課税売上10%" },
+        ]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "広告宣伝費" }));
+    fireEvent.change(screen.getByLabelText("税区分"), {
+      target: { value: "129" },
+    });
+
+    pasteOn(
+      document.body,
+      clipboardWith(new File(["png"], "shot.png", { type: "image/png" })),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("発生日")).toHaveValue("2018-05-01");
+    });
+    expect(screen.getByLabelText("税区分")).toHaveValue("129");
   });
 
   it("keeps a manually chosen tax when OCR reads the same account", async () => {
