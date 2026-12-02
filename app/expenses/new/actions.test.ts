@@ -90,13 +90,19 @@ describe("createExpenseAction", () => {
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
-  it("warns and does not create a deal when the same expense already exists", async () => {
+  it("warns without creating a deal when the date and amount already exist", async () => {
     listExpenseIdentitiesOnDateMock.mockResolvedValue([
       {
         issueDate: "2020-01-01",
         amount: 880,
-        accountItemId: 10,
-        description: "遡及の備品",
+        accountItemId: 20,
+        description: "タクシー",
+      },
+      {
+        issueDate: "2020-01-01",
+        amount: 880,
+        accountItemId: 30,
+        description: null,
       },
     ]);
 
@@ -104,15 +110,52 @@ describe("createExpenseAction", () => {
 
     expect(result).toEqual({
       status: "duplicate",
-      duplicateOf: {
+      duplicates: {
         issueDate: "2020-01-01",
         amount: 880,
-        accountItemId: 10,
-        description: "遡及の備品",
+        matches: [
+          { accountItemId: 20, description: "タクシー" },
+          { accountItemId: 30, description: null },
+        ],
       },
     });
     expect(createDealMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("creates the deal when the amount differs from existing expenses", async () => {
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([
+      {
+        issueDate: "2020-01-01",
+        amount: 881,
+        accountItemId: 10,
+        description: "遡及の備品",
+      },
+    ]);
+
+    const result = await createExpenseAction({ status: "idle" }, expenseFormData());
+
+    expect(result.status).toBe("success");
+    expect(createDealMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates the deal when the issue date differs from existing expenses", async () => {
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([
+      {
+        issueDate: "2020-01-02",
+        amount: 880,
+        accountItemId: 10,
+        description: "遡及の備品",
+      },
+    ]);
+
+    const result = await createExpenseAction(
+      { status: "idle" },
+      expenseFormData(),
+    );
+
+    expect(result.status).toBe("success");
+    expect(createDealMock).toHaveBeenCalledTimes(1);
   });
 
   it("creates the deal when the user confirms a suspected duplicate", async () => {

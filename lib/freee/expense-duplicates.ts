@@ -16,6 +16,12 @@ const e2eIdentities: ExpenseIdentity[] = [
     accountItemId: 2,
     description: "サンプル文具",
   },
+  {
+    issueDate: "2026-04-01",
+    amount: 1500,
+    accountItemId: 1,
+    description: "タクシー",
+  },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
