@@ -36,6 +36,30 @@ describe("accounting API client", () => {
     expect(init.headers.Authorization).toBe("Bearer token-abc");
   });
 
+  it("keeps unavailable account items only when the caller asks for them", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        account_items: [
+          { id: 1, name: "消耗品費", default_tax_code: 136, available: true },
+          { id: 2, name: "旧科目", default_tax_code: 136, available: false },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAccountItems(auth)).resolves.toEqual([
+      { id: 1, name: "消耗品費", defaultTaxCode: 136 },
+    ]);
+    await expect(
+      getAccountItems(auth, { includeUnavailable: true }),
+    ).resolves.toEqual([
+      { id: 1, name: "消耗品費", defaultTaxCode: 136 },
+      { id: 2, name: "旧科目", defaultTaxCode: 136 },
+    ]);
+  });
+
   it("getAccountItems uses tax_code when default_tax_code is missing", async () => {
     vi.stubGlobal(
       "fetch",

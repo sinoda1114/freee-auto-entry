@@ -1,7 +1,10 @@
 import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen, waitFor } from "@/test/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createExpenseAction } from "./actions";
 import { ExpenseForm } from "./ExpenseForm";
+
+const createExpenseActionMock = vi.mocked(createExpenseAction);
 
 const ocrReceiptActionMock = vi.fn();
 const prepareMock = vi.fn(async (file: File) => file);
@@ -181,6 +184,73 @@ describe("ExpenseForm account clear", () => {
 
     expect(accountId).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "勘定科目" })).toHaveValue("");
+  });
+});
+
+describe("ExpenseForm duplicate warning", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it("lists existing descriptions and account names, then hides when the amount or date changes", async () => {
+    const user = userEvent.setup();
+    createExpenseActionMock.mockResolvedValue({
+      status: "duplicate",
+      duplicates: {
+        issueDate: "2026-04-01",
+        amount: 1500,
+        matches: [
+          {
+            accountItemId: 20,
+            accountItemName: "旅費交通費",
+            description: "タクシー",
+          },
+          {
+            accountItemId: 30,
+            accountItemName: "旧交通費",
+            description: null,
+          },
+        ],
+      },
+    });
+
+    render(
+      <ExpenseForm
+        companyId="11122591"
+        accountItems={[{ id: 10, name: "消耗品費", defaultTaxCode: 136 }]}
+        taxCodes={taxCodes}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-04-01" },
+    });
+    await user.click(screen.getByRole("combobox", { name: "勘定科目" }));
+    await user.click(await screen.findByRole("option", { name: "消耗品費" }));
+    await user.selectOptions(screen.getByLabelText("税区分"), "136");
+    await user.type(screen.getByLabelText("金額（円）"), "1500");
+    await user.type(screen.getByPlaceholderText("空欄でも登録できます"), "別件");
+    await user.click(screen.getByRole("button", { name: "登録する" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("同じ発生日・同じ金額の経費が既にあります");
+    expect(screen.getByText("タクシー · 旅費交通費")).toBeInTheDocument();
+    expect(screen.getByText("摘要なし · 旧交通費")).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "旅費交通費" })).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("金額（円）"));
+    await user.type(screen.getByLabelText("金額（円）"), "1501");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("金額（円）"));
+    await user.type(screen.getByLabelText("金額（円）"), "1500");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("発生日"), {
+      target: { value: "2026-04-02" },
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

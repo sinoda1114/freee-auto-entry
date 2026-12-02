@@ -99,7 +99,10 @@ function readAccountDefaultTaxCode(item: Record<string, unknown>): number {
   return readPositiveInt(item.tax_code) ?? 0;
 }
 
-export async function getAccountItems(auth: FreeeAuth): Promise<AccountItem[]> {
+export async function getAccountItems(
+  auth: FreeeAuth,
+  options?: { includeUnavailable?: boolean },
+): Promise<AccountItem[]> {
   if (isE2ETestMode()) {
     return e2eAccountItems;
   }
@@ -108,7 +111,10 @@ export async function getAccountItems(auth: FreeeAuth): Promise<AccountItem[]> {
     `/account_items?company_id=${auth.companyId}`,
   );
   return (data.account_items as Array<Record<string, unknown>>)
-    .filter((item) => item.available !== false)
+    .filter(
+      (item) =>
+        options?.includeUnavailable === true || item.available !== false,
+    )
     .map((item) => ({
       id: Number(item.id),
       name: String(item.name),

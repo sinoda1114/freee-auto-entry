@@ -5,20 +5,21 @@ export interface ExpenseIdentity {
   description: string | null;
 }
 
+export interface ExpenseDuplicateMatch {
+  accountItemId: number;
+  accountItemName: string | null;
+  description: string | null;
+}
+
+export interface ExpenseDuplicateWarning {
+  issueDate: string;
+  amount: number;
+  matches: ExpenseDuplicateMatch[];
+}
+
 export interface ExpenseDealDetail {
   accountItemId?: number | null;
   description?: string | null;
-}
-
-export function descriptionAsTextInput(description: string): string {
-  return description.replace(/[\r\n]/g, "");
-}
-
-export function descriptionAfterDuplicateCheck(
-  current: string,
-  submitted: string,
-): string {
-  return descriptionAsTextInput(current) === submitted ? submitted : current;
 }
 
 /** 前後の空白を除き、中身が空なら摘要なし（null）にする。 */
@@ -52,26 +53,13 @@ export function expenseIdentityFromDeal(deal: {
   };
 }
 
-export function isSameExpense(
-  candidate: ExpenseIdentity,
-  existing: ExpenseIdentity,
-): boolean {
-  return (
-    candidate.issueDate === existing.issueDate &&
-    candidate.amount === existing.amount &&
-    candidate.accountItemId === existing.accountItemId &&
-    normalizeExpenseDescription(
-      descriptionAsTextInput(candidate.description ?? ""),
-    ) ===
-      normalizeExpenseDescription(
-        descriptionAsTextInput(existing.description ?? ""),
-      )
-  );
-}
-
-export function findDuplicateExpense(
-  candidate: ExpenseIdentity,
+export function findDuplicateExpenses(
+  candidate: { issueDate: string; amount: number },
   existing: readonly ExpenseIdentity[],
-): ExpenseIdentity | null {
-  return existing.find((row) => isSameExpense(candidate, row)) ?? null;
+): ExpenseIdentity[] {
+  return existing.filter(
+    (row) =>
+      row.issueDate === candidate.issueDate &&
+      row.amount === candidate.amount,
+  );
 }

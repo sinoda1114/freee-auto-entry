@@ -39,11 +39,6 @@ import {
   toggleFavoriteAccountItemId,
 } from "@/lib/expenses/account-item-prefs";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
-import {
-  descriptionAfterDuplicateCheck,
-  descriptionAsTextInput,
-  isSameExpense,
-} from "@/lib/expenses/duplicate-expense";
 
 const initialState: ExpenseFormState = { status: "idle" };
 
@@ -377,12 +372,6 @@ export function ExpenseForm({
       const sameCompany = companyEpochRef.current === submittedEpoch;
       if (result.status === "duplicate") {
         if (sameCompany) {
-          const submittedDescription = String(
-            formData.get("description") ?? "",
-          );
-          setDescription((current) =>
-            descriptionAfterDuplicateCheck(current, submittedDescription),
-          );
           setState(result);
         }
         return;
@@ -459,18 +448,14 @@ export function ExpenseForm({
     return accountItemId !== "" && !accountMenuOpenRef.current;
   }
 
-  const duplicateVisible =
+  const duplicateWarning =
     state.status === "duplicate" &&
-    state.duplicateOf != null &&
-    isSameExpense(
-      {
-        issueDate,
-        amount: Number(amount),
-        accountItemId: Number(accountItemId),
-        description: descriptionAsTextInput(description),
-      },
-      state.duplicateOf,
-    );
+    state.duplicates != null &&
+    state.duplicates.matches.length > 0 &&
+    state.duplicates.issueDate === issueDate &&
+    state.duplicates.amount === Number(amount)
+      ? state.duplicates
+      : null;
 
   return (
     <form
@@ -870,17 +855,27 @@ export function ExpenseForm({
         />
       </label>
 
-      {duplicateVisible ? (
+      {duplicateWarning ? (
         <div
           role="alert"
           className="flex flex-col gap-2 rounded border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40"
         >
           <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
-            同じ内容の経費が既にあります
+            同じ発生日・同じ金額の経費が既にあります
           </p>
           <p className="text-sm text-amber-950 dark:text-amber-100">
-            発生日、金額、勘定科目、摘要が同じ登録があります。このまま登録すると、同じ経費がもう1件増えます。
+            摘要や勘定科目が違っていても、この発生日と金額の登録があります。このまま登録すると、経費がもう1件増えます。
           </p>
+          <ul className="list-disc pl-5 text-sm text-amber-950 dark:text-amber-100">
+            {duplicateWarning.matches.map((match, index) => (
+              <li
+                key={`${match.accountItemId}:${match.description ?? ""}:${index}`}
+              >
+                {match.description ?? "摘要なし"} ·{" "}
+                {match.accountItemName ?? "勘定科目不明"}
+              </li>
+            ))}
+          </ul>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
