@@ -107,11 +107,11 @@ describe("ExpensePageView recent expenses", () => {
   it("reports no duplicates for an empty list without reloading", async () => {
     await renderPage([]);
 
+    const status = screen.getByRole("status");
+    expect(status).not.toHaveTextContent("重複なし");
     fireEvent.click(screen.getByRole("button", { name: "重複チェック" }));
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "0件を確認、重複なし",
-    );
+    expect(status).toHaveTextContent("0件を確認、重複なし");
     expect(
       screen.getByText("確認したのは、この一覧に出ている経費だけです。"),
     ).toBeInTheDocument();
@@ -166,12 +166,13 @@ describe("ExpensePageView recent expenses", () => {
 
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("重複の可能性 1組");
-    expect(status).toHaveTextContent(
-      "2026-04-01 · ¥1,500 · サンプル文具 · 消耗品費",
-    );
-    expect(status).toHaveTextContent(
-      "2026-04-01 · ¥1,500 · タクシー · 通信費",
-    );
+    expect(status).not.toHaveTextContent("サンプル文具");
+    expect(
+      screen.getByText("2026-04-01 · ¥1,500 · サンプル文具 · 消耗品費"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("2026-04-01 · ¥1,500 · タクシー · 通信費"),
+    ).toBeInTheDocument();
   });
 
   it("does not report a clear result when the recent list failed to load", async () => {

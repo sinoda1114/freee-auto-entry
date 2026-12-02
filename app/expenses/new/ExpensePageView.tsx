@@ -148,38 +148,43 @@ function RecentExpensesBody({
       >
         重複チェック
       </button>
-      {shown ? (
-        <div role="status" className="mt-2 flex flex-col gap-1">
-          <p className="text-sm font-semibold text-[var(--freee-text)]">
-            {groups.length === 0
-              ? `${expenses.length}件を確認、重複なし`
-              : `重複の可能性 ${groups.length}組`}
-          </p>
-          <p className="text-xs text-[var(--freee-text-muted)]">
-            確認したのは、この一覧に出ている経費だけです。
-          </p>
-          {groups.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {groups.map((group) => (
-                <li
-                  key={group.map((expense) => expense.id).join(":")}
-                  className="border-t border-[var(--freee-border)] pt-2 first:border-t-0 first:pt-0"
-                >
-                  <ul className="flex flex-col gap-1">
-                    {group.map((expense) => (
-                      <li
-                        key={expense.id}
-                        className="text-xs text-[var(--freee-text)]"
-                      >
-                        {expenseLine(expense)}
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+      <div
+        role="status"
+        className={shown ? "mt-2 flex flex-col gap-1" : undefined}
+      >
+        {shown ? (
+          <>
+            <p className="text-sm font-semibold text-[var(--freee-text)]">
+              {groups.length === 0
+                ? `${expenses.length}件を確認、重複なし`
+                : `重複の可能性 ${groups.length}組`}
+            </p>
+            <p className="text-xs text-[var(--freee-text-muted)]">
+              確認したのは、この一覧に出ている経費だけです。
+            </p>
+          </>
+        ) : null}
+      </div>
+      {shown && groups.length > 0 ? (
+        <ul className="mt-2 flex flex-col gap-2">
+          {groups.map((group) => (
+            <li
+              key={group.map((expense) => expense.id).join(":")}
+              className="border-t border-[var(--freee-border)] pt-2 first:border-t-0 first:pt-0"
+            >
+              <ul className="flex flex-col gap-1">
+                {group.map((expense) => (
+                  <li
+                    key={expense.id}
+                    className="text-xs text-[var(--freee-text)]"
+                  >
+                    {expenseLine(expense)}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {pending ? (
         <p className="mt-2 text-sm text-[var(--freee-text-muted)]">読み込み中…</p>
