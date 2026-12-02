@@ -9,8 +9,12 @@ import {
   useTransition,
   type DragEvent,
 } from "react";
-import { Autocomplete, AutocompleteItem, Button, Skeleton, Spinner } from "@heroui/react";
-import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
+import { Autocomplete, AutocompleteItem, Button, Spinner } from "@heroui/react";
+import {
+  resolveSelectableTax,
+  type AccountItem,
+  type TaxCode,
+} from "@/lib/freee/accounting";
 import type { OcrResult } from "@/lib/ai/receipt-ocr";
 import { ProcessingStatus } from "@/app/components/ProcessingStatus";
 import {
@@ -67,8 +71,16 @@ export function ExpenseForm({
 
   const [issueDate, setIssueDate] = useState(todayIsoDate());
   const [accountItemId, setAccountItemId] = useState("");
+  const issueDateRef = useRef(issueDate);
+  const accountItemIdRef = useRef(accountItemId);
   const [accountInputValue, setAccountInputValue] = useState("");
   const [taxCode, setTaxCode] = useState("");
+  const taxCodeRef = useRef(taxCode);
+  useLayoutEffect(() => {
+    issueDateRef.current = issueDate;
+    accountItemIdRef.current = accountItemId;
+    taxCodeRef.current = taxCode;
+  }, [issueDate, accountItemId, taxCode]);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [receiptId, setReceiptId] = useState<number | null>(null);
@@ -146,16 +158,44 @@ export function ExpenseForm({
   const selectedIsFavorite =
     accountItemId !== "" && favoriteIds.includes(Number(accountItemId));
 
+  function taxCodeForAccount(accountId: string, date: string): string {
+    const item = accountItems.find((i) => String(i.id) === accountId);
+    if (!item) {
+      return "";
+    }
+    const tax = resolveSelectableTax(item.defaultTaxCode, taxCodes, date);
+    return tax ? String(tax.code) : "";
+  }
+
   function handleAccountItemChange(value: string) {
     setAccountItemId(value);
     const item = accountItems.find((i) => String(i.id) === value);
     setAccountInputValue(item?.name ?? "");
-    if (item) {
-      const defaultTax = taxCodes.find((t) => t.code === item.defaultTaxCode);
-      if (defaultTax) {
-        setTaxCode(String(defaultTax.code));
-      }
+    if (!item) {
+      return;
     }
+    setTaxCode(taxCodeForAccount(value, issueDate));
+  }
+
+  function rematchAutoTax(
+    accountId: string,
+    previousDate: string,
+    nextDate: string,
+    currentTax: string,
+  ) {
+    if (accountId === "") {
+      return;
+    }
+    if (currentTax !== taxCodeForAccount(accountId, previousDate)) {
+      return;
+    }
+    setTaxCode(taxCodeForAccount(accountId, nextDate));
+  }
+
+  function handleIssueDateChange(value: string) {
+    const previousDate = issueDate;
+    setIssueDate(value);
+    rematchAutoTax(accountItemId, previousDate, value, taxCode);
   }
 
   function applyOcrResult(ocr: OcrResult) {
@@ -174,6 +214,9 @@ export function ExpenseForm({
       filled.push("摘要");
     }
 
+    const previousDate = issueDateRef.current;
+    const currentTax = taxCodeRef.current;
+    const currentAccountId = accountItemIdRef.current;
     const matchedAccount =
       ocr.accountItemName != null
         ? accountItems.find((item) => item.name === ocr.accountItemName)
@@ -185,20 +228,27 @@ export function ExpenseForm({
       filled.push("勘定科目");
     }
 
+    const taxIssueDate = ocr.issueDate ?? issueDateRef.current;
     let nextTax =
       ocr.taxName != null
         ? taxCodes.find((tax) => tax.name === ocr.taxName)
         : undefined;
 
     if (!nextTax && matchedAccount) {
-      nextTax = taxCodes.find(
-        (tax) => tax.code === matchedAccount.defaultTaxCode,
+      nextTax = resolveSelectableTax(
+        matchedAccount.defaultTaxCode,
+        taxCodes,
+        taxIssueDate,
       );
     }
 
     if (nextTax) {
       setTaxCode(String(nextTax.code));
       filled.push("税区分");
+    } else if (matchedAccount && String(matchedAccount.id) !== currentAccountId) {
+      setTaxCode("");
+    } else if (ocr.issueDate && !matchedAccount) {
+      rematchAutoTax(currentAccountId, previousDate, ocr.issueDate, currentTax);
     }
 
     setOcrFilledLabels(filled);
@@ -619,21 +669,6 @@ export function ExpenseForm({
         ) : null}
       </div>
 
-      {isOcrPending ? (
-        <div
-          className="flex flex-col gap-3"
-          aria-busy="true"
-          aria-label="読み取り結果の入力欄を準備中"
-        >
-          <ProcessingStatus label="フォームへ反映する準備中…" />
-          <Skeleton className="h-10 w-full rounded-md" />
-          <Skeleton className="h-10 w-full rounded-md" />
-          <Skeleton className="h-10 w-3/4 rounded-md" />
-          <Skeleton className="h-10 w-1/2 rounded-md" />
-          <Skeleton className="h-10 w-full rounded-md" />
-        </div>
-      ) : (
-        <>
       <label className="flex flex-col gap-1">
         <span className="text-sm text-zinc-600 dark:text-zinc-400">
           発生日
@@ -642,7 +677,7 @@ export function ExpenseForm({
           type="date"
           name="issueDate"
           value={issueDate}
-          onChange={(e) => setIssueDate(e.target.value)}
+          onChange={(e) => handleIssueDateChange(e.target.value)}
           required
           className="rounded border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
         />
@@ -783,6 +818,9 @@ export function ExpenseForm({
           value={taxCode}
           onChange={(e) => setTaxCode(e.target.value)}
           required
+          aria-describedby={
+            accountItemId !== "" && taxCode === "" ? "tax-code-unset" : undefined
+          }
           className={fieldClassName}
         >
           <option value="">選択してください</option>
@@ -793,6 +831,15 @@ export function ExpenseForm({
           ))}
         </select>
       </label>
+      {accountItemId !== "" && taxCode === "" ? (
+        <p
+          id="tax-code-unset"
+          role="status"
+          className="text-sm text-amber-700 dark:text-amber-400"
+        >
+          税区分が未選択です。この勘定科目からは自動で入らないので、選んでください。
+        </p>
+      ) : null}
 
       <label className="flex flex-col gap-1">
         <span className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -864,8 +911,6 @@ export function ExpenseForm({
       >
         {isPending ? "登録中..." : "登録する"}
       </button>
-        </>
-      )}
 
       {state.status === "error" && (
         <p className="text-red-600 dark:text-red-400">{state.message}</p>
