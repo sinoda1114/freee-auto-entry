@@ -8,6 +8,7 @@ import { PageShell } from "@/app/components/PageShell";
 import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
 import { groupDuplicateExpenses } from "@/lib/expenses/duplicate-expense";
 import {
+  isRecentExpenseLimit,
   mergeRecentExpenses,
   RECENT_EXPENSE_LIMIT,
   RECENT_EXPENSE_LIMITS,
@@ -78,9 +79,6 @@ function RecentExpensesSkeleton() {
   );
 }
 
-const LIMIT_OPTION_FOCUS =
-  "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--freee-blue)] has-[:focus-visible]:ring-offset-2";
-
 function RecentExpenseLimitControl({
   limit,
   onChange,
@@ -89,35 +87,26 @@ function RecentExpenseLimitControl({
   onChange: (limit: RecentExpenseLimit) => void;
 }) {
   return (
-    <div
-      className="flex flex-wrap items-center justify-end gap-1"
-      role="radiogroup"
-      aria-label="表示件数"
-    >
-      {RECENT_EXPENSE_LIMITS.map((option) => {
-        const selected = option === limit;
-        return (
-          <label
-            key={option}
-            className={
-              selected
-                ? `rounded-md bg-[var(--freee-blue)] px-2 py-0.5 text-xs font-semibold text-white ${LIMIT_OPTION_FOCUS}`
-                : `rounded-md px-2 py-0.5 text-xs font-semibold text-[var(--freee-text-muted)] ${LIMIT_OPTION_FOCUS}`
-            }
-          >
-            <input
-              className="sr-only"
-              type="radio"
-              name="recent-expense-limit"
-              value={option}
-              checked={option === limit}
-              onChange={() => onChange(option)}
-            />
+    <label className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[var(--freee-text-muted)]">
+      表示件数
+      <select
+        value={limit}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          if (!isRecentExpenseLimit(next)) {
+            return;
+          }
+          onChange(next);
+        }}
+        className="rounded-md border border-[var(--freee-border)] bg-[var(--freee-surface)] px-2 py-0.5 text-xs font-semibold text-[var(--freee-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--freee-blue)] focus-visible:ring-offset-2"
+      >
+        {RECENT_EXPENSE_LIMITS.map((option) => (
+          <option key={option} value={option}>
             {option}件
-          </label>
-        );
-      })}
-    </div>
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

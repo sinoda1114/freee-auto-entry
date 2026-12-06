@@ -103,7 +103,11 @@ test.describe("経費（領収書）E2E", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     const recentList = page.locator("#recent-expenses-panel");
-    await page.getByText("30件", { exact: true }).click();
+    const limitPicker = page.getByRole("combobox", { name: "表示件数" });
+    await expect(limitPicker).toHaveValue("10");
+    await limitPicker.focus();
+    await expect(limitPicker).toBeFocused();
+    await limitPicker.selectOption("30");
     await expect(recentList.getByRole("listitem")).toHaveCount(30);
     await expect(page.getByText("定例474")).toBeVisible();
     await expect(page.getByText(/件には足りません/)).toHaveCount(0);
@@ -126,7 +130,7 @@ test.describe("経費（領収書）E2E", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByText("文房具")).toBeVisible();
 
-    await page.getByText("40件", { exact: true }).click();
+    await limitPicker.selectOption("40");
     await expect(
       page.getByText("出せた経費は32件です。40件には足りません。"),
     ).toBeVisible();
@@ -155,7 +159,7 @@ test.describe("経費（領収書）E2E", () => {
       await route.continue();
     });
 
-    await page.getByText("30件", { exact: true }).click();
+    await page.getByRole("combobox", { name: "表示件数" }).selectOption("30");
     const skeleton = page.getByRole("status", { name: "読み込み中" });
     await expect(skeleton).toBeVisible();
     await skeleton.screenshot({

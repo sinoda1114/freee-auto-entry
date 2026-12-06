@@ -27,6 +27,14 @@ vi.mock("@/lib/ui/notify", () => ({
 const accountItems = [{ id: 10, name: "消耗品費", defaultTaxCode: 136 }];
 const taxCodes = [{ code: 136, name: "課対仕入10%" }];
 
+function recentLimitPicker(): HTMLElement {
+  return screen.getByRole("combobox", { name: "表示件数" });
+}
+
+function chooseRecentLimit(count: number): void {
+  fireEvent.change(recentLimitPicker(), { target: { value: String(count) } });
+}
+
 function load(
   rows: RecentExpenseRow[],
   unavailable = false,
@@ -481,25 +489,26 @@ describe("ExpensePageView recent expenses", () => {
 
     await renderPage(initial);
 
-    expect(screen.getByRole("radio", { name: "10件" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "10件" }).parentElement).toHaveClass(
-      "has-[:focus-visible]:ring-2",
-    );
+    expect(recentLimitPicker()).toHaveValue("10");
+    expect(recentLimitPicker()).toHaveClass("focus-visible:ring-2");
+    expect(
+      screen.queryByRole("radiogroup", { name: "表示件数" }),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(10);
     expect(screen.getByText("消耗品費 · 初期12")).toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 初期1")).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
 
     expect(await screen.findByText("消耗品費 · 50件で取得")).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 初期12")).toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 初期4")).not.toBeInTheDocument();
     expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
     expect(loadRecentExpensesActionMock).toHaveBeenCalledWith("11122591", 50);
-    expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
+    expect(recentLimitPicker()).toHaveValue("50");
 
-    fireEvent.click(screen.getByRole("radio", { name: "10件" }));
+    chooseRecentLimit(10);
 
     expect(await screen.findByText("消耗品費 · 10件で再取得")).toBeInTheDocument();
     expect(screen.queryByText("消耗品費 · 50件で取得")).not.toBeInTheDocument();
@@ -524,7 +533,7 @@ describe("ExpensePageView recent expenses", () => {
       unavailable: false,
     });
     const view = await renderPage([]);
-    fireEvent.click(screen.getByRole("radio", { name: "100件" }));
+    chooseRecentLimit(100);
     expect(await screen.findByText("消耗品費 · 別件数")).toBeInTheDocument();
 
     await act(async () => {
@@ -542,7 +551,7 @@ describe("ExpensePageView recent expenses", () => {
 
     expect(screen.queryByText("消耗品費 · 別件数")).not.toBeInTheDocument();
     expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "10件" })).toBeChecked();
+    expect(recentLimitPicker()).toHaveValue("10");
   });
 
   it("ignores a count fetch that returns after the company changes", async () => {
@@ -554,7 +563,7 @@ describe("ExpensePageView recent expenses", () => {
         }),
     );
     const view = await renderPage([]);
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
     expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
 
     await act(async () => {
@@ -586,7 +595,7 @@ describe("ExpensePageView recent expenses", () => {
 
     expect(screen.queryByText("消耗品費 · 遅れて届いた")).not.toBeInTheDocument();
     expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "10件" })).toBeChecked();
+    expect(recentLimitPicker()).toHaveValue("10");
   });
 
   it("refetches the selected count after registration and replaces the cached list", async () => {
@@ -620,7 +629,7 @@ describe("ExpensePageView recent expenses", () => {
     });
 
     await renderPage([existing]);
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
     await waitFor(() => {
       expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
       expect(loadRecentExpensesActionMock).toHaveBeenCalledTimes(1);
@@ -717,7 +726,7 @@ describe("ExpensePageView recent expenses", () => {
     });
 
     await renderPage([existing]);
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
     await waitFor(() => {
       expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
     });
@@ -784,7 +793,7 @@ describe("ExpensePageView recent expenses", () => {
     fireEvent.click(screen.getByRole("button", { name: "登録する" }));
     expect(await screen.findByText("消耗品費 · 自分が登録")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
 
     expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
     expect(screen.getByText("消耗品費 · 既存")).toBeInTheDocument();
@@ -847,7 +856,7 @@ describe("ExpensePageView recent expenses", () => {
     });
 
     await renderPage([]);
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
     expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole("button", { name: "消耗品費" }));
@@ -906,7 +915,7 @@ describe("ExpensePageView recent expenses", () => {
     );
 
     await renderPage([]);
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
 
     await waitFor(() => {
       expect(screen.getAllByRole("listitem")).toHaveLength(50);
@@ -921,7 +930,7 @@ describe("ExpensePageView recent expenses", () => {
     expect(screen.getByRole("list").className).not.toContain("max-h-");
     expect(screen.getByRole("list").className).not.toContain("overflow-y-auto");
 
-    fireEvent.click(screen.getByRole("radio", { name: "100件" }));
+    chooseRecentLimit(100);
 
     await waitFor(() => {
       expect(screen.getAllByRole("listitem")).toHaveLength(100);
@@ -948,13 +957,13 @@ describe("ExpensePageView recent expenses", () => {
     });
 
     await renderPage([]);
-    fireEvent.click(screen.getByRole("radio", { name: "50件" }));
+    chooseRecentLimit(50);
 
     expect(
       await screen.findByText("出せた経費は3件です。50件には足りません。"),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByRole("radio", { name: "50件" })).toBeChecked();
+    expect(recentLimitPicker()).toHaveValue("50");
   });
 
   it("folds the longer list from the keyboard", async () => {
@@ -978,7 +987,7 @@ describe("ExpensePageView recent expenses", () => {
       screen.queryByRole("button", { name: "最近登録した経費" }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("radio", { name: "20件" }));
+    await user.selectOptions(recentLimitPicker(), "20");
     expect(await screen.findByText("消耗品費 · 行12")).toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "最近登録した経費" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
