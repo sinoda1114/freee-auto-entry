@@ -245,6 +245,7 @@ export async function suggestBatchMatcherRulesWithGemini(
   const raw = await generateGeminiJson<RawBatchResponse>(
     prompt,
     batchResponseSchema(maxRules),
+    { maxOutputTokens: 8192 },
   );
   const rules = validateMatcherBatchLlmRules(
     raw,

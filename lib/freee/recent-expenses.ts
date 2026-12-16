@@ -11,7 +11,7 @@ export type { RecentExpenseRow as RecentExpense } from "@/lib/expenses/recent-ex
 
 const ACCOUNTING_API_BASE = "https://api.freee.co.jp/api/1";
 const DEAL_PAGE_SIZE = 100;
-/** Suica の取引走査と同じ上限。これを超える取引は直近 5 件の対象外にする。 */
+/** Suica の取引走査と同じ上限。これを超える取引は表示件数の対象外にする。 */
 const MAX_PAGES = 30;
 
 interface ListedDeal {
@@ -28,7 +28,7 @@ interface DealPage {
   totalCount: number;
 }
 
-const e2eRecentExpenses: RecentExpenseRow[] = [
+const e2eNamedExpenses: RecentExpenseRow[] = [
   {
     id: 503,
     issueDate: "2026-10-08",
@@ -50,6 +50,20 @@ const e2eRecentExpenses: RecentExpenseRow[] = [
     description: "通信費 10月",
     accountItemName: "通信費",
   },
+];
+
+const e2eRecentExpenses: RecentExpenseRow[] = [
+  ...e2eNamedExpenses,
+  ...Array.from({ length: 29 }, (_, index): RecentExpenseRow => {
+    const id = 500 - index;
+    return {
+      id,
+      issueDate: "2026-09-01",
+      amount: 1000 + id,
+      description: `定例${id}`,
+      accountItemName: "消耗品費",
+    };
+  }),
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -182,9 +196,10 @@ function toRecentExpenses(
 export async function listRecentRegisteredExpenses(
   auth: FreeeAuth,
   accountItems: AccountItem[],
+  limit: number = RECENT_EXPENSE_LIMIT,
 ): Promise<RecentExpenseRow[]> {
   if (isE2ETestMode()) {
-    return e2eRecentExpenses;
+    return e2eRecentExpenses.slice(0, limit);
   }
 
   const tagId = await findAppMemoTagId(auth);
@@ -194,6 +209,7 @@ export async function listRecentRegisteredExpenses(
 
   // GET /api/1/deals は id 順ではない（issue_date 順）。
   // 先頭ページの id で走査方向を決めると、発生日が古い新規登録が窓の外に残る。
+  // 画面へ返すのは limit 件だけ。走査ページ数は表示件数で増やさない。
   const collected: ListedDeal[] = [];
   let totalCount = Number.POSITIVE_INFINITY;
 
@@ -211,7 +227,7 @@ export async function listRecentRegisteredExpenses(
   }
 
   return toRecentExpenses(
-    selectRecentDeals(collected, tagId, RECENT_EXPENSE_LIMIT),
+    selectRecentDeals(collected, tagId, limit),
     accountItems,
   );
 }

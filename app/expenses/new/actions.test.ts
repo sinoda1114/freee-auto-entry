@@ -5,6 +5,7 @@ const getAppMemoTagIdMock = vi.fn();
 const getAccountItemsMock = vi.fn();
 const createDealMock = vi.fn();
 const revalidatePathMock = vi.fn();
+const listExpenseIdentitiesOnDateMock = vi.fn();
 
 vi.mock("next/cache", () => ({
   revalidatePath: (...args: unknown[]) => revalidatePathMock(...args),
@@ -16,9 +17,13 @@ vi.mock("@/lib/freee/memo-tag", () => ({
   getAppMemoTagId: () => getAppMemoTagIdMock(),
 }));
 vi.mock("@/lib/freee/accounting", () => ({
-  getAccountItems: () => getAccountItemsMock(),
+  getAccountItems: (...args: unknown[]) => getAccountItemsMock(...args),
   getTaxCodes: vi.fn(),
   createDeal: (...args: unknown[]) => createDealMock(...args),
+}));
+vi.mock("@/lib/freee/expense-duplicates", () => ({
+  listExpenseIdentitiesOnDate: (...args: unknown[]) =>
+    listExpenseIdentitiesOnDateMock(...args),
 }));
 vi.mock("@/lib/freee/receipts", () => ({
   uploadReceipt: vi.fn(),
@@ -40,7 +45,7 @@ function expenseFormData() {
   formData.set("accountItemId", "10");
   formData.set("taxCode", "136");
   formData.set("amount", "880");
-  formData.set("description", "遡及の備品");
+  formData.set("description", "  遡及の備品  ");
   return formData;
 }
 
@@ -54,6 +59,7 @@ describe("createExpenseAction", () => {
     getAppMemoTagIdMock.mockResolvedValue(7);
     getAccountItemsMock.mockResolvedValue(accountItems);
     createDealMock.mockResolvedValue({ id: 9000 });
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([]);
   });
 
   it("revalidates the expense page after a successful registration", async () => {
@@ -82,5 +88,150 @@ describe("createExpenseAction", () => {
     expect(result.status).toBe("error");
     expect(createDealMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("warns without creating a deal when the date and amount already exist", async () => {
+    getAccountItemsMock.mockResolvedValue([
+      { id: 20, name: "旅費交通費", defaultTaxCode: 136 },
+      { id: 30, name: "旧交通費", defaultTaxCode: 136 },
+    ]);
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([
+      {
+        issueDate: "2020-01-01",
+        amount: 880,
+        accountItemId: 20,
+        description: "タクシー",
+      },
+      {
+        issueDate: "2020-01-01",
+        amount: 880,
+        accountItemId: 30,
+        description: null,
+      },
+    ]);
+
+    const result = await createExpenseAction({ status: "idle" }, expenseFormData());
+
+    expect(result).toEqual({
+      status: "duplicate",
+      duplicates: {
+        issueDate: "2020-01-01",
+        amount: 880,
+        matches: [
+          {
+            accountItemId: 20,
+            accountItemName: "旅費交通費",
+            description: "タクシー",
+          },
+          {
+            accountItemId: 30,
+            accountItemName: "旧交通費",
+            description: null,
+          },
+        ],
+      },
+    });
+    expect(getAccountItemsMock).toHaveBeenCalledWith(
+      { accessToken: "token", companyId: "11122591" },
+      { includeUnavailable: true },
+    );
+    expect(createDealMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("still warns when the account name lookup fails", async () => {
+    getAccountItemsMock.mockRejectedValue(new Error("account items failed"));
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([
+      {
+        issueDate: "2020-01-01",
+        amount: 880,
+        accountItemId: 20,
+        description: "タクシー",
+      },
+    ]);
+
+    const result = await createExpenseAction(
+      { status: "idle" },
+      expenseFormData(),
+    );
+
+    expect(result).toEqual({
+      status: "duplicate",
+      duplicates: {
+        issueDate: "2020-01-01",
+        amount: 880,
+        matches: [
+          {
+            accountItemId: 20,
+            accountItemName: null,
+            description: "タクシー",
+          },
+        ],
+      },
+    });
+    expect(createDealMock).not.toHaveBeenCalled();
+  });
+
+  it("creates the deal when the amount differs from existing expenses", async () => {
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([
+      {
+        issueDate: "2020-01-01",
+        amount: 881,
+        accountItemId: 10,
+        description: "遡及の備品",
+      },
+    ]);
+
+    const result = await createExpenseAction({ status: "idle" }, expenseFormData());
+
+    expect(result.status).toBe("success");
+    expect(createDealMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates the deal when the issue date differs from existing expenses", async () => {
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([
+      {
+        issueDate: "2020-01-02",
+        amount: 880,
+        accountItemId: 10,
+        description: "遡及の備品",
+      },
+    ]);
+
+    const result = await createExpenseAction(
+      { status: "idle" },
+      expenseFormData(),
+    );
+
+    expect(result.status).toBe("success");
+    expect(createDealMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates the deal when the user confirms a suspected duplicate", async () => {
+    listExpenseIdentitiesOnDateMock.mockResolvedValue([
+      {
+        issueDate: "2020-01-01",
+        amount: 880,
+        accountItemId: 10,
+        description: "遡及の備品",
+      },
+    ]);
+    const formData = expenseFormData();
+    formData.set("confirmDuplicate", "1");
+
+    const result = await createExpenseAction({ status: "idle" }, formData);
+
+    expect(result.status).toBe("success");
+    expect(listExpenseIdentitiesOnDateMock).not.toHaveBeenCalled();
+    expect(createDealMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("still creates the deal when the duplicate lookup fails", async () => {
+    listExpenseIdentitiesOnDateMock.mockRejectedValue(new Error("lookup failed"));
+
+    const result = await createExpenseAction({ status: "idle" }, expenseFormData());
+
+    expect(result.status).toBe("success");
+    expect(createDealMock).toHaveBeenCalledTimes(1);
   });
 });

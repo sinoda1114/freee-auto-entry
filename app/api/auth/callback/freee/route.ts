@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCanonicalSiteOrigin } from "@/lib/auth/canonical-site";
 import { getFreeeOAuthConfig } from "@/lib/freee/config";
+import { isCompanyAllowed } from "@/lib/freee/company-allowlist";
 import { getCompanies } from "@/lib/freee/company";
 import { exchangeCodeForToken } from "@/lib/freee/oauth";
 import { saveCompanyConnection } from "@/lib/freee/session-client";
@@ -45,6 +46,10 @@ export async function GET(request: NextRequest) {
     });
   } catch {
     return authErrorRedirect(request, "token_exchange");
+  }
+
+  if (!isCompanyAllowed(token.company_id)) {
+    return authErrorRedirect(request, "company_not_allowed");
   }
 
   let companyName = `事業所 ${token.company_id}`;

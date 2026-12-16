@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_MEMO_TAG_NAME } from "./memo-tag";
 import {
   listRecentRegisteredExpenses,
-  RECENT_EXPENSE_LIMIT,
   selectRecentDeals,
 } from "./recent-expenses";
 
@@ -54,13 +53,25 @@ describe("selectRecentDeals", () => {
       tagIds: id % 2 === 0 ? [7] : [],
     }));
 
-    const picked = selectRecentDeals(deals, 7, RECENT_EXPENSE_LIMIT);
+    const picked = selectRecentDeals(deals, 7, 5);
 
     expect(picked.map((deal) => deal.id)).toEqual([6, 4, 2]);
   });
 });
 
 describe("listRecentRegisteredExpenses", () => {
+  it("returns thirty e2e rows and stops at the fixture when asked for more", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "1");
+
+    const thirty = await listRecentRegisteredExpenses(auth, accountItems, 30);
+    const forty = await listRecentRegisteredExpenses(auth, accountItems, 40);
+
+    expect(thirty).toHaveLength(30);
+    expect(thirty[0]?.description).toBe("文房具");
+    expect(forty).toHaveLength(32);
+    expect(new Set(forty.map((row) => row.id)).size).toBe(32);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -215,7 +226,7 @@ describe("listRecentRegisteredExpenses", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const rows = await listRecentRegisteredExpenses(auth, accountItems);
+    const rows = await listRecentRegisteredExpenses(auth, accountItems, 5);
 
     expect(rows.map((row) => row.id)).toEqual([9000, 204, 203, 202, 201]);
     expect(rows[0]).toMatchObject({
@@ -311,5 +322,73 @@ describe("listRecentRegisteredExpenses", () => {
     expect(rows).toEqual([]);
     const tagsUrl = String(fetchMock.mock.calls[0]?.[0]);
     expect(tagsUrl).toContain("limit=3000");
+  });
+
+  it("returns only the requested count and does not add deal pages for 100", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const deals = [1, 2, 3, 4, 5, 6].map((id) =>
+      deal({
+        id,
+        description: `内容${id}`,
+        tagIds: id === 1 ? [] : [7],
+      }),
+    );
+    const fetchMock = vi.fn(async (url: unknown) => {
+      const href = String(url);
+      if (href.includes("/tags")) {
+        return jsonResponse({ tags: [{ id: 7, name: APP_MEMO_TAG_NAME }] });
+      }
+      return jsonResponse({ deals, meta: { total_count: deals.length } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const narrow = await listRecentRegisteredExpenses(auth, accountItems, 2);
+    const wide = await listRecentRegisteredExpenses(auth, accountItems, 100);
+
+    expect(narrow.map((row) => row.id)).toEqual([6, 5]);
+    expect(wide.map((row) => row.id)).toEqual([6, 5, 4, 3, 2]);
+    const dealCalls = fetchMock.mock.calls
+      .map((call) => String(call[0]))
+      .filter((href) => href.includes("/deals"));
+    expect(dealCalls).toHaveLength(2);
+    expect(dealCalls.every((href) => new URL(href).searchParams.get("limit") === "100")).toBe(
+      true,
+    );
+  });
+
+  it("keeps reading later pages after the requested count is already filled", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const fetchMock = vi.fn(async (url: unknown) => {
+      const href = String(url);
+      if (href.includes("/tags")) {
+        return jsonResponse({ tags: [{ id: 7, name: APP_MEMO_TAG_NAME }] });
+      }
+      const offset = dealOffset(url);
+      if (offset === 0) {
+        return jsonResponse({
+          deals: [
+            deal({ id: 10, description: "先に見つかった", tagIds: [7] }),
+            ...Array.from({ length: 99 }, (_, index) =>
+              deal({ id: index + 1, tagIds: [] }),
+            ),
+          ],
+          meta: { total_count: 200 },
+        });
+      }
+      return jsonResponse({
+        deals: [deal({ id: 999, description: "より新しい", tagIds: [7] })],
+        meta: { total_count: 200 },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const rows = await listRecentRegisteredExpenses(auth, accountItems, 1);
+
+    expect(rows.map((row) => row.id)).toEqual([999]);
+    const offsets = fetchMock.mock.calls
+      .map((call) => String(call[0]))
+      .filter((href) => href.includes("/deals"))
+      .map(dealOffset);
+    expect(offsets).toEqual([0, 100]);
   });
 });

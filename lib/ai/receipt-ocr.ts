@@ -1,4 +1,8 @@
-import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
+import {
+  resolveSelectableTax,
+  type AccountItem,
+  type TaxCode,
+} from "@/lib/freee/accounting";
 import { isE2ETestMode } from "@/lib/e2e/fixtures";
 import { generateGeminiJsonWithImage } from "./gemini";
 
@@ -146,10 +150,13 @@ export function validateOcrResult(
     const accountItem = accountItems.find(
       (item) => item.name === accountItemName,
     );
-    if (accountItem) {
+    if (accountItem && issueDate) {
       taxName =
-        taxCodes.find((tax) => tax.code === accountItem.defaultTaxCode)
-          ?.name ?? null;
+        resolveSelectableTax(
+          accountItem.defaultTaxCode,
+          taxCodes,
+          issueDate,
+        )?.name ?? null;
     }
   }
 
@@ -190,6 +197,7 @@ export async function extractReceiptOcr(
     imageBase64,
     mimeType,
     OCR_RESPONSE_SCHEMA,
+    { maxOutputTokens: 2048 },
   );
 
   return validateOcrResult(raw, accountItems, taxCodes);
