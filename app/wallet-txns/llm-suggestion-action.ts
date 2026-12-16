@@ -5,6 +5,7 @@ import {
   type MatcherLlmSuggestion,
 } from "@/lib/ai/matcher-llm-suggestion";
 import { GeminiApiError } from "@/lib/ai/gemini";
+import { VERTEX_NOT_CONFIGURED_MESSAGE } from "@/lib/ai/vertex";
 import { getAccountItems, getTaxCodes } from "@/lib/freee/accounting";
 import { getValidFreeeAuth } from "@/lib/freee/session-client";
 import type { EntrySide } from "@/lib/freee/wallet";
@@ -72,8 +73,8 @@ export async function requestLlmMatcherSuggestionAction(
       return {
         status: "error",
         message:
-          error.message === "GEMINI_API_KEY が設定されていません。"
-            ? "AI提案は未設定です。GEMINI_API_KEY を環境変数に追加してください。"
+          error.message === VERTEX_NOT_CONFIGURED_MESSAGE
+            ? `AI提案は未設定です。${VERTEX_NOT_CONFIGURED_MESSAGE}`
             : error.message,
       };
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { batchLlmRulesToDrafts } from "./matcher-batch-drafts";
 import {
-  batchLlmRulesToDrafts,
   buildMatcherBatchLlmPrompt,
   validateMatcherBatchLlmRules,
 } from "./matcher-batch-llm-suggestion";

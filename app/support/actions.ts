@@ -9,6 +9,7 @@ import {
 import { parseSupportEmailWithLlm } from "@/lib/ai/support-email-parse";
 import { findSimilarSupportThreads } from "@/lib/ai/support-similarity";
 import { GeminiApiError } from "@/lib/ai/gemini";
+import { VERTEX_NOT_CONFIGURED_MESSAGE } from "@/lib/ai/vertex";
 import {
   createSupportThread,
   listRecentSupportThreads,
@@ -172,8 +173,8 @@ export async function importSupportEmailAction(
       return {
         status: "error",
         message:
-          err.message === "GEMINI_API_KEY が設定されていません。"
-            ? "AI整形は未設定です。GEMINI_API_KEY を環境変数に追加してください。"
+          err.message === VERTEX_NOT_CONFIGURED_MESSAGE
+            ? `AI整形は未設定です。${VERTEX_NOT_CONFIGURED_MESSAGE}`
             : err.message,
       };
     }
@@ -419,8 +420,8 @@ export async function investigateSupportAction(
       return {
         status: "error",
         message:
-          err.message === "GEMINI_API_KEY が設定されていません。"
-            ? "AI調査は未設定です。GEMINI_API_KEY を環境変数に追加してください。"
+          err.message === VERTEX_NOT_CONFIGURED_MESSAGE
+            ? `AI調査は未設定です。${VERTEX_NOT_CONFIGURED_MESSAGE}`
             : err.message,
       };
     }

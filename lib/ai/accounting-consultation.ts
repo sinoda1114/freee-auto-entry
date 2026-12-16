@@ -85,18 +85,6 @@ const RESPONSE_SCHEMA = {
   required: ["mode", "summary", "facts", "hypotheses", "checkpoints", "suggestions"],
 } as const;
 
-const LIKELIHOOD_LABELS: Record<ConsultationLikelihood, string> = {
-  high: "高",
-  medium: "中",
-  low: "低",
-};
-
-export function formatLikelihood(
-  likelihood: ConsultationLikelihood,
-): string {
-  return LIKELIHOOD_LABELS[likelihood];
-}
-
 function parseLikelihood(value: unknown): ConsultationLikelihood | null {
   return value === "high" || value === "medium" || value === "low"
     ? value

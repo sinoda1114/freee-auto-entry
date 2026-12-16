@@ -1,10 +1,13 @@
 import { isE2ETestMode } from "@/lib/e2e/fixtures";
+import {
+  getVertexAccessToken,
+  readVertexConfig,
+  VERTEX_NOT_CONFIGURED_MESSAGE,
+  vertexGenerateContentUrl,
+  type VertexConfig,
+} from "@/lib/ai/vertex";
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
-
-export function getGeminiApiKey(): string | undefined {
-  return process.env.GEMINI_API_KEY?.trim() || undefined;
-}
 
 export function getGeminiModel(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
@@ -17,6 +20,25 @@ export class GeminiApiError extends Error {
   ) {
     super(message);
     this.name = "GeminiApiError";
+  }
+}
+
+export function requireVertexConfig(): VertexConfig {
+  const config = readVertexConfig();
+  if (!config) {
+    throw new GeminiApiError(VERTEX_NOT_CONFIGURED_MESSAGE);
+  }
+  return config;
+}
+
+async function vertexAccessTokenOrThrow(config: VertexConfig): Promise<string> {
+  try {
+    return await getVertexAccessToken(config);
+  } catch (error) {
+    console.error("[vertex] token exchange failed", {
+      name: error instanceof Error ? error.name : typeof error,
+    });
+    throw new GeminiApiError("Vertex AI の認証に失敗しました。");
   }
 }
 
@@ -41,22 +63,20 @@ async function callGeminiApi<T>(
   responseSchema: Record<string, unknown>,
   { maxOutputTokens }: GeminiOutputLimit,
 ): Promise<T> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new GeminiApiError("GEMINI_API_KEY が設定されていません。");
-  }
+  const config = requireVertexConfig();
+  const accessToken = await vertexAccessTokenOrThrow(config);
 
   const model = getGeminiModel();
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    vertexGenerateContentUrl(config, model),
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
+        Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({
-        contents: [{ parts }],
+        contents: [{ role: "user", parts }],
         generationConfig: {
           temperature: 0.2,
           maxOutputTokens,
@@ -70,7 +90,7 @@ async function callGeminiApi<T>(
   const data = (await response.json()) as GeminiGenerateContentResponse;
   if (!response.ok) {
     throw new GeminiApiError(
-      data.error?.message ?? `Gemini API request failed: ${response.status}`,
+      data.error?.message ?? `Vertex AI request failed: ${response.status}`,
       response.status,
     );
   }
@@ -134,7 +154,7 @@ export async function generateGeminiJsonWithImage<T>(
 ): Promise<T> {
   return callGeminiApi<T>(
     [
-      { inline_data: { mime_type: mimeType, data: imageBase64 } },
+      { inlineData: { mimeType, data: imageBase64 } },
       { text: prompt },
     ],
     responseSchema,

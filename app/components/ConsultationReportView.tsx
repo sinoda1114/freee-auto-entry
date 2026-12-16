@@ -4,8 +4,13 @@ import type { ReactNode } from "react";
 import { Chip } from "@heroui/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { formatLikelihood } from "@/lib/ai/accounting-consultation";
 import type { AiConsultationReportPayload } from "@/app/ai-consultation-action";
+
+const LIKELIHOOD_LABEL = {
+  high: "高",
+  medium: "中",
+  low: "低",
+} as const;
 
 const LIKELIHOOD_CHIP_COLOR = {
   high: "success",
@@ -135,7 +140,7 @@ export function ConsultationReportView({
                     color={LIKELIHOOD_CHIP_COLOR[hypothesis.likelihood]}
                     classNames={{ content: "text-[0.7em] font-semibold" }}
                   >
-                    確率 {formatLikelihood(hypothesis.likelihood)}
+                    確率 {LIKELIHOOD_LABEL[hypothesis.likelihood]}
                   </Chip>
                   <p className="text-[1em] font-semibold text-[var(--freee-text)]">
                     {hypothesis.title}

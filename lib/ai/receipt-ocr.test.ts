@@ -6,6 +6,11 @@ import {
   validateOcrResult,
 } from "./receipt-ocr";
 
+vi.mock("./vertex", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./vertex")>()),
+  getVertexAccessToken: vi.fn(async () => "test-access-token"),
+}));
+
 const accountItems = [
   { id: 1, name: "旅費交通費", defaultTaxCode: 136 },
   { id: 2, name: "会議費", defaultTaxCode: 136 },
@@ -274,7 +279,12 @@ describe("extractReceiptOcr", () => {
 
   it("E2E_TEST_MODE なしで Gemini を呼び validateOcrResult を適用する", async () => {
     vi.stubEnv("E2E_TEST_MODE", "");
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GCP_PROJECT_ID", "freee-ai-test");
+    vi.stubEnv("GCP_PROJECT_NUMBER", "123456789012");
+    vi.stubEnv("GCP_SERVICE_ACCOUNT_EMAIL", "vertex-caller@freee-ai-test.iam.gserviceaccount.com");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_ID", "vercel");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID", "vercel-oidc");
+    vi.stubEnv("GCP_VERTEX_LOCATION", "global");
 
     const mockResponse = {
       candidates: [
@@ -314,13 +324,13 @@ describe("extractReceiptOcr", () => {
     expect(result.taxName).toBe("課対仕入10%");
 
     const call = fetchMock.mock.calls[0];
-    expect(call[0]).toContain("generativelanguage.googleapis.com");
+    expect(call[0]).toContain("aiplatform.googleapis.com");
     const body = JSON.parse(call[1]?.body as string) as {
       contents: [{ parts: unknown[] }];
     };
     const parts = body.contents[0].parts;
     expect(parts[0]).toMatchObject({
-      inline_data: { mime_type: "image/jpeg", data: "base64data" },
+      inlineData: { mimeType: "image/jpeg", data: "base64data" },
     });
 
     fetchMock.mockRestore();

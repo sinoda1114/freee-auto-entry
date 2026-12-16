@@ -79,7 +79,12 @@ describe("runConsultationAgent", () => {
 
   it("rejects an answer cut off at the output token limit instead of returning it", async () => {
     vi.stubEnv("E2E_TEST_MODE", "");
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GCP_PROJECT_ID", "freee-ai-test");
+    vi.stubEnv("GCP_PROJECT_NUMBER", "123456789012");
+    vi.stubEnv("GCP_SERVICE_ACCOUNT_EMAIL", "vertex-caller@freee-ai-test.iam.gserviceaccount.com");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_ID", "vercel");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID", "vercel-oidc");
+    vi.stubEnv("GCP_VERTEX_LOCATION", "global");
     vi.doMock("ai", async (importOriginal) => ({
       ...(await importOriginal<typeof import("ai")>()),
       generateText: vi.fn().mockResolvedValue({
