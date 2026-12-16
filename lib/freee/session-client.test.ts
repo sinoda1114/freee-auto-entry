@@ -58,6 +58,38 @@ describe("getValidFreeeAuth", () => {
     expect(refreshAccessTokenMock).not.toHaveBeenCalled();
   });
 
+  it("returns null for a stored session of a company outside the allowlist", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("FREEE_ALLOWED_COMPANY_IDS", "11040830,11122591");
+    getSessionMock.mockResolvedValue({
+      accessToken: "token-1",
+      refreshToken: "refresh-1",
+      companyId: "999",
+      expiresAt: Date.now() + 60_000,
+    });
+
+    const auth = await getValidFreeeAuth();
+
+    expect(auth).toBeNull();
+    expect(refreshAccessTokenMock).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("returns the token for a stored session of an allowed company", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("FREEE_ALLOWED_COMPANY_IDS", "11040830,11122591");
+    getSessionMock.mockResolvedValue({
+      accessToken: "token-1",
+      companyId: "11122591",
+      expiresAt: Date.now() + 60_000,
+    });
+
+    const auth = await getValidFreeeAuth();
+
+    expect(auth).toEqual({ accessToken: "token-1", companyId: "11122591" });
+    vi.unstubAllEnvs();
+  });
+
   it("refreshes and persists a new token when expired", async () => {
     const session = {
       accessToken: "old-token",
