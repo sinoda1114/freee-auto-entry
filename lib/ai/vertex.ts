@@ -7,6 +7,34 @@ import { z } from "zod";
 export const VERTEX_NOT_CONFIGURED_MESSAGE =
   "Vertex AI の接続設定（GCP_*）がありません。AI 機能は Vercel の Production でだけ動きます。";
 
+export const VERTEX_AUTH_FAILED_MESSAGE = "Vertex AI の認証に失敗しました。";
+
+/** OIDC→STS→SA 偽装のどこかで失敗した。原因の文面は画面にもログにも出さない。 */
+export class VertexAuthError extends Error {
+  constructor() {
+    super(VERTEX_AUTH_FAILED_MESSAGE);
+    this.name = "VertexAuthError";
+  }
+}
+
+/** ログに出してよいのは種類とステータスだけ。 */
+export function describeErrorForLog(error: unknown): {
+  name: string;
+  status?: unknown;
+} {
+  if (!(error instanceof Error)) return { name: typeof error };
+  const record = error as { status?: unknown; statusCode?: unknown };
+  return { name: error.name, status: record.status ?? record.statusCode };
+}
+
+export function isVertexAuthError(error: unknown): boolean {
+  for (let current = error, depth = 0; current && depth < 5; depth += 1) {
+    if (current instanceof VertexAuthError) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 export type VertexConfig = Readonly<{
   projectId: string;
   projectNumber: string;
@@ -83,27 +111,45 @@ function createVertexAuthClient(config: VertexConfig) {
 }
 
 type VertexClients = {
-  auth: ReturnType<typeof createVertexAuthClient>;
+  getAccessToken: () => Promise<string>;
   provider: ReturnType<typeof createVertex>;
 };
+
+function accessTokenGetter(
+  auth: ReturnType<typeof createVertexAuthClient>,
+): () => Promise<string> {
+  return async () => {
+    try {
+      const { token } = await auth.getAccessToken();
+      if (!token) throw new Error("no access token returned");
+      return token;
+    } catch (error) {
+      console.error("[vertex] token exchange failed", describeErrorForLog(error));
+      throw new VertexAuthError();
+    }
+  };
+}
 
 let cached: { key: string; clients: VertexClients } | null = null;
 
 function vertexClients(config: VertexConfig): VertexClients {
   const key = JSON.stringify(config);
   if (cached?.key === key) return cached.clients;
-  const auth = createVertexAuthClient(config);
+  const getAccessToken = accessTokenGetter(createVertexAuthClient(config));
+  const authClient = {
+    getAccessToken: async () => ({ token: await getAccessToken() }),
+  };
   const provider = createVertex({
     project: config.projectId,
     location: config.location,
     googleAuthOptions: {
-      // @ai-sdk/google-vertex bundles its own google-auth-library major; GoogleAuth only calls getAccessToken() on it.
-      authClient: auth as unknown as NonNullable<
+      // GoogleAuth only calls getAccessToken() on it, so the AI SDK path shares the same token exchange and error tagging.
+      authClient: authClient as unknown as NonNullable<
         NonNullable<Parameters<typeof createVertex>[0]>["googleAuthOptions"]
       >["authClient"],
     },
   });
-  cached = { key, clients: { auth, provider } };
+  cached = { key, clients: { getAccessToken, provider } };
   return cached.clients;
 }
 
@@ -111,9 +157,7 @@ function vertexClients(config: VertexConfig): VertexClients {
 export async function getVertexAccessToken(
   config: VertexConfig,
 ): Promise<string> {
-  const { token } = await vertexClients(config).auth.getAccessToken();
-  if (!token) throw new Error("no access token returned");
-  return token;
+  return vertexClients(config).getAccessToken();
 }
 
 export function vertexLanguageModel(

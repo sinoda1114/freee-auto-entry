@@ -13,8 +13,18 @@ const ENV = {
   GCP_VERTEX_LOCATION: "global",
 };
 
+// gaxios keeps the first global fetch it sees, so every test reprograms this one mock instead of stubbing a new one.
+const networkMock = vi.fn<typeof fetch>();
+
+function stubNetwork(handler: typeof fetch) {
+  networkMock.mockReset();
+  networkMock.mockImplementation(handler);
+  vi.stubGlobal("fetch", networkMock);
+  return networkMock;
+}
+
 function stubGoogleNetwork(generateBody: unknown) {
-  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+  return stubNetwork(async (input) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.startsWith("https://sts.googleapis.com/")) {
       return Response.json({
@@ -35,8 +45,6 @@ function stubGoogleNetwork(generateBody: unknown) {
     }
     return new Response("unexpected host", { status: 599 });
   });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
 }
 
 function urls(fetchMock: ReturnType<typeof stubGoogleNetwork>): string[] {
@@ -138,6 +146,36 @@ describe("Vertex AI via Vercel OIDC", () => {
     expect(headerOf(init, "authorization")).toBe("Bearer sa-access-token");
     expect(headerOf(init, "x-goog-api-key")).toBeNull();
     expect(JSON.parse(String(init?.body)).generationConfig.maxOutputTokens).toBe(8192);
+  });
+
+  it("tags an STS rejection as VertexAuthError and logs only name and status", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubNetwork(async () =>
+      Response.json(
+        { error: "invalid_grant", error_description: "subject eyJleaked.token.here rejected" },
+        { status: 400 },
+      ),
+    );
+    const { getVertexAccessToken, readVertexConfig, VertexAuthError } = await import("./vertex");
+
+    await expect(getVertexAccessToken(readVertexConfig({ ...ENV, GCP_PROJECT_ID: "sts-rejects" })!)).rejects.toBeInstanceOf(VertexAuthError);
+    const logged = JSON.stringify(errorSpy.mock.calls);
+    expect(logged).not.toContain("eyJleaked");
+    expect(logged).not.toContain("invalid_grant");
+  });
+
+  it("makes an AI SDK call fail with a VertexAuthError when the token exchange fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubNetwork(async () => Response.json({ error: "invalid_grant" }, { status: 400 }));
+    const { generateText } = await import("ai");
+    const { isVertexAuthError, readVertexConfig, vertexLanguageModel } = await import("./vertex");
+
+    const error = await generateText({
+      model: vertexLanguageModel(readVertexConfig({ ...ENV, GCP_PROJECT_ID: "sts-rejects-sdk" })!, "gemini-3.5-flash"),
+      prompt: "hi",
+    }).catch((caught: unknown) => caught);
+
+    expect(isVertexAuthError(error)).toBe(true);
   });
 
   it("builds a regional host when GCP_VERTEX_LOCATION is a region", async () => {

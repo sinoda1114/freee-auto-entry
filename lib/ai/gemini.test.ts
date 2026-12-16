@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GeminiApiError, generateGeminiJson, generateGeminiJsonWithImage } from "./gemini";
-import { getVertexAccessToken, VERTEX_NOT_CONFIGURED_MESSAGE } from "./vertex";
+import {
+  getVertexAccessToken,
+  VERTEX_AUTH_FAILED_MESSAGE,
+  VERTEX_NOT_CONFIGURED_MESSAGE,
+  VertexAuthError,
+} from "./vertex";
 
 vi.mock("./vertex", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./vertex")>()),
@@ -128,15 +133,51 @@ describe("Gemini REST over Vertex AI", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("turns a token exchange failure into a GeminiApiError without the cause text", async () => {
+  it("turns a token exchange failure into the fixed auth message", async () => {
     stubVertexEnv();
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(getVertexAccessToken).mockRejectedValueOnce(new Error("sts said eyJsecret"));
+    vi.mocked(getVertexAccessToken).mockRejectedValueOnce(new VertexAuthError());
     const fetchMock = stubGeminiFetch();
 
     const call = generateGeminiJson("prompt", { type: "object" }, { maxOutputTokens: 2048 });
 
-    await expect(call).rejects.toThrow("Vertex AI の認証に失敗しました。");
+    await expect(call).rejects.toThrow(VERTEX_AUTH_FAILED_MESSAGE);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("never shows or logs Google's error body, only the HTTP status", async () => {
+    stubVertexEnv();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () =>
+        Response.json(
+          { error: { status: "INVALID_ARGUMENT", message: "prompt echo: 社外秘の摘要" } },
+          { status: 400 },
+        ),
+      ),
+    );
+
+    const call = generateGeminiJson("社外秘の摘要", { type: "object" }, { maxOutputTokens: 2048 });
+
+    await expect(call).rejects.toThrow("AI の応答を取得できませんでした。");
+    const logged = JSON.stringify(errorSpy.mock.calls);
+    expect(logged).toContain("400");
+    expect(logged).not.toContain("社外秘");
+  });
+
+  it("hides a network failure's message behind the fixed text", async () => {
+    stubVertexEnv();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => {
+        throw new TypeError("connect ECONNREFUSED 10.0.0.1 internal-detail");
+      }),
+    );
+
+    const call = generateGeminiJson("prompt", { type: "object" }, { maxOutputTokens: 2048 });
+
+    await expect(call).rejects.toThrow("AI の応答を取得できませんでした。");
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("internal-detail");
   });
 });

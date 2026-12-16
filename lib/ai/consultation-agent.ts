@@ -16,7 +16,11 @@ import {
 } from "@/lib/ai/consultation-recipes";
 import { detectResponseMode } from "@/lib/ai/consultation-intent";
 import { parseConsultationTarget } from "@/lib/ai/consultation-target";
-import { GeminiApiError, requireVertexConfig } from "@/lib/ai/gemini";
+import {
+  GeminiApiError,
+  requireVertexConfig,
+  toUserFacingGeminiError,
+} from "@/lib/ai/gemini";
 import { vertexLanguageModel } from "@/lib/ai/vertex";
 import {
   logConsultationModelRoute,
@@ -266,11 +270,6 @@ export async function runConsultationAgent(
     }
     return normalizeReport(text, input.question);
   } catch (error) {
-    if (error instanceof GeminiApiError) {
-      throw error;
-    }
-    const message =
-      error instanceof Error ? error.message : "AI相談を取得できませんでした。";
-    throw new GeminiApiError(message);
+    throw toUserFacingGeminiError(error, "AI相談を取得できませんでした。");
   }
 }

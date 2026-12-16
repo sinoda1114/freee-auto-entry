@@ -1,7 +1,10 @@
 import { isE2ETestMode } from "@/lib/e2e/fixtures";
 import {
+  describeErrorForLog,
   getVertexAccessToken,
+  isVertexAuthError,
   readVertexConfig,
+  VERTEX_AUTH_FAILED_MESSAGE,
   VERTEX_NOT_CONFIGURED_MESSAGE,
   vertexGenerateContentUrl,
   type VertexConfig,
@@ -31,16 +34,23 @@ export function requireVertexConfig(): VertexConfig {
   return config;
 }
 
-async function vertexAccessTokenOrThrow(config: VertexConfig): Promise<string> {
-  try {
-    return await getVertexAccessToken(config);
-  } catch (error) {
-    console.error("[vertex] token exchange failed", {
-      name: error instanceof Error ? error.name : typeof error,
-    });
-    throw new GeminiApiError("Vertex AI の認証に失敗しました。");
+/**
+ * Vertex 呼び出しの失敗を、画面に出してよい決まった文の GeminiApiError にそろえる。
+ * 原因の文面（Google のエラー本文やトークン交換の詳細）は画面にもログにも出さない。
+ */
+export function toUserFacingGeminiError(
+  error: unknown,
+  fallbackMessage: string,
+): GeminiApiError {
+  if (error instanceof GeminiApiError) return error;
+  if (isVertexAuthError(error)) {
+    return new GeminiApiError(VERTEX_AUTH_FAILED_MESSAGE);
   }
+  console.error("[vertex] request failed", describeErrorForLog(error));
+  return new GeminiApiError(fallbackMessage);
 }
+
+const GEMINI_REQUEST_FAILED_MESSAGE = "AI の応答を取得できませんでした。";
 
 interface GeminiGenerateContentResponse {
   candidates?: Array<{
@@ -48,9 +58,6 @@ interface GeminiGenerateContentResponse {
       parts?: Array<{ text?: string }>;
     };
   }>;
-  error?: {
-    message?: string;
-  };
 }
 
 export interface GeminiOutputLimit {
@@ -64,8 +71,20 @@ async function callGeminiApi<T>(
   { maxOutputTokens }: GeminiOutputLimit,
 ): Promise<T> {
   const config = requireVertexConfig();
-  const accessToken = await vertexAccessTokenOrThrow(config);
+  try {
+    return await requestGeminiJson<T>(config, parts, responseSchema, maxOutputTokens);
+  } catch (error) {
+    throw toUserFacingGeminiError(error, GEMINI_REQUEST_FAILED_MESSAGE);
+  }
+}
 
+async function requestGeminiJson<T>(
+  config: VertexConfig,
+  parts: Array<Record<string, unknown>>,
+  responseSchema: Record<string, unknown>,
+  maxOutputTokens: number,
+): Promise<T> {
+  const accessToken = await getVertexAccessToken(config);
   const model = getGeminiModel();
   const response = await fetch(
     vertexGenerateContentUrl(config, model),
@@ -87,13 +106,11 @@ async function callGeminiApi<T>(
     },
   );
 
-  const data = (await response.json()) as GeminiGenerateContentResponse;
   if (!response.ok) {
-    throw new GeminiApiError(
-      data.error?.message ?? `Vertex AI request failed: ${response.status}`,
-      response.status,
-    );
+    console.error("[vertex] generateContent failed", { status: response.status });
+    throw new GeminiApiError(GEMINI_REQUEST_FAILED_MESSAGE, response.status);
   }
+  const data = (await response.json()) as GeminiGenerateContentResponse;
 
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) {

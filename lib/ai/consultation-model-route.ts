@@ -9,7 +9,7 @@ import {
   selectRecipes,
 } from "@/lib/ai/consultation-recipes";
 import { getGeminiModel, requireVertexConfig } from "@/lib/ai/gemini";
-import { vertexLanguageModel } from "@/lib/ai/vertex";
+import { describeErrorForLog, vertexLanguageModel } from "@/lib/ai/vertex";
 
 /** AI相談の難しい質問向け（品質優先） */
 export const DEFAULT_CONSULTATION_HARD_MODEL = "gemini-3.5-flash";
@@ -156,7 +156,8 @@ export async function resolveConsultationModel(
       tier: "hard",
       reason: "classifier_complex",
     };
-  } catch {
+  } catch (error) {
+    console.warn("[consultation-model-route] classifier failed", describeErrorForLog(error));
     return {
       modelId: hardModel,
       tier: "hard",
