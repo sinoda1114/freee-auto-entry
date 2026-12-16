@@ -2,6 +2,7 @@
 
 import { Button } from "@heroui/react";
 import NextLink from "next/link";
+import { COMPANY_NOT_ALLOWED_MESSAGE } from "@/lib/freee/company-allowlist";
 
 type Domain = "accounting" | "billing" | "support";
 
@@ -154,6 +155,9 @@ function authErrorMessage(
   if (authError === "token_exchange") {
     return "freeeとのトークン交換に失敗しました。しばらくしてから再度お試しください。";
   }
+  if (authError === "company_not_allowed") {
+    return COMPANY_NOT_ALLOWED_MESSAGE;
+  }
   if (authError === "save_session") {
     return "ログイン情報の保存に失敗しました。再度お試しください。";
   }
@@ -244,7 +248,11 @@ export function HomeHero({
       </p>
       <Button
         as={NextLink}
-        href="/api/auth/login"
+        href={
+          authError === "company_not_allowed"
+            ? "/api/auth/login?resume=1"
+            : "/api/auth/login"
+        }
         color="primary"
         size="sm"
         className="mt-3 font-semibold"

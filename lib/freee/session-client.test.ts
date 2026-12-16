@@ -58,6 +58,38 @@ describe("getValidFreeeAuth", () => {
     expect(refreshAccessTokenMock).not.toHaveBeenCalled();
   });
 
+  it("returns null for a stored session of a company outside the allowlist", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("FREEE_ALLOWED_COMPANY_IDS", "11040830,11122591");
+    getSessionMock.mockResolvedValue({
+      accessToken: "token-1",
+      refreshToken: "refresh-1",
+      companyId: "999",
+      expiresAt: Date.now() + 60_000,
+    });
+
+    const auth = await getValidFreeeAuth();
+
+    expect(auth).toBeNull();
+    expect(refreshAccessTokenMock).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("returns the token for a stored session of an allowed company", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("FREEE_ALLOWED_COMPANY_IDS", "11040830,11122591");
+    getSessionMock.mockResolvedValue({
+      accessToken: "token-1",
+      companyId: "11122591",
+      expiresAt: Date.now() + 60_000,
+    });
+
+    const auth = await getValidFreeeAuth();
+
+    expect(auth).toEqual({ accessToken: "token-1", companyId: "11122591" });
+    vi.unstubAllEnvs();
+  });
+
   it("refreshes and persists a new token when expired", async () => {
     const session = {
       accessToken: "old-token",
@@ -271,6 +303,7 @@ describe("saveCompanyConnection", () => {
 
 describe("switchActiveCompany", () => {
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
 
@@ -340,6 +373,41 @@ describe("switchActiveCompany", () => {
     const result = await switchActiveCompany("777");
 
     expect(result).toEqual({ ok: false, reason: "not-connected" });
+  });
+
+  it("refuses to switch to a stored company outside the allowlist without refreshing it", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("FREEE_ALLOWED_COMPANY_IDS", "11040830");
+    const session: Record<string, unknown> = {
+      companyId: "11040830",
+      accessToken: "token-allowed",
+      companies: [
+        {
+          companyId: "11040830",
+          companyName: "Allowed",
+          accessToken: "token-allowed",
+          refreshToken: "refresh-allowed",
+          expiresAt: Date.now() + 60_000,
+        },
+        {
+          companyId: "888",
+          companyName: "Disallowed",
+          accessToken: "expired-token",
+          refreshToken: "refresh-888",
+          expiresAt: Date.now() - 1000,
+        },
+      ],
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    getSessionMock.mockResolvedValue(session);
+
+    const result = await switchActiveCompany("888");
+
+    expect(result).toEqual({ ok: false, reason: "not-connected" });
+    expect(session.companyId).toBe("11040830");
+    expect(session.accessToken).toBe("token-allowed");
+    expect(refreshAccessTokenMock).not.toHaveBeenCalled();
+    expect(session.save).not.toHaveBeenCalled();
   });
 
   it("refreshes the token when switching to a company with an expired access token", async () => {

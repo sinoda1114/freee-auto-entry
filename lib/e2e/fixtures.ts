@@ -95,10 +95,13 @@ export const e2eAccountItems: AccountItem[] = [
   { id: 1, name: "通信費", defaultTaxCode: 136 },
   { id: 2, name: "消耗品費", defaultTaxCode: 136 },
   { id: 3, name: "売上高", defaultTaxCode: 129 },
+  { id: 4, name: "租税公課", defaultTaxCode: 0 },
+  { id: 5, name: "広告宣伝費", defaultTaxCode: 34 },
 ];
 
 export const e2eTaxCodes: TaxCode[] = [
   { code: 136, name: "課対仕入10%" },
+  { code: 108, name: "課対仕入8%" },
   { code: 129, name: "課税売上10%" },
 ];
 

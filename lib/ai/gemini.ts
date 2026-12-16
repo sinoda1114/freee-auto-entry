@@ -31,9 +31,15 @@ interface GeminiGenerateContentResponse {
   };
 }
 
+export interface GeminiOutputLimit {
+  /** 思考トークンも含めた出力の上限。機能ごとに必要な量から決める。 */
+  maxOutputTokens: number;
+}
+
 async function callGeminiApi<T>(
   parts: Array<Record<string, unknown>>,
   responseSchema: Record<string, unknown>,
+  { maxOutputTokens }: GeminiOutputLimit,
 ): Promise<T> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
@@ -53,6 +59,7 @@ async function callGeminiApi<T>(
         contents: [{ parts }],
         generationConfig: {
           temperature: 0.2,
+          maxOutputTokens,
           responseMimeType: "application/json",
           responseSchema,
         },
@@ -83,6 +90,7 @@ async function callGeminiApi<T>(
 export async function generateGeminiJson<T>(
   prompt: string,
   responseSchema: Record<string, unknown>,
+  limit: GeminiOutputLimit,
 ): Promise<T> {
   if (isE2ETestMode()) {
     void prompt;
@@ -110,7 +118,7 @@ export async function generateGeminiJson<T>(
     } as T;
   }
 
-  return callGeminiApi<T>([{ text: prompt }], responseSchema);
+  return callGeminiApi<T>([{ text: prompt }], responseSchema, limit);
 }
 
 /**
@@ -122,6 +130,7 @@ export async function generateGeminiJsonWithImage<T>(
   imageBase64: string,
   mimeType: string,
   responseSchema: Record<string, unknown>,
+  limit: GeminiOutputLimit,
 ): Promise<T> {
   return callGeminiApi<T>(
     [
@@ -129,5 +138,6 @@ export async function generateGeminiJsonWithImage<T>(
       { text: prompt },
     ],
     responseSchema,
+    limit,
   );
 }

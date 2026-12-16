@@ -24,9 +24,14 @@ export async function GET(request: NextRequest) {
   const state = crypto.randomBytes(16).toString("hex");
   const session = await getSession();
   session.oauthState = state;
-  session.oauthReturnTo = sanitizeReturnTo(
-    request.nextUrl.searchParams.get("returnTo"),
-  );
+  // resume=1 は許可外の事業所で弾かれた直後の再連携。前回の戻り先を引き継ぐ。
+  const resumedReturnTo =
+    request.nextUrl.searchParams.get("resume") === "1"
+      ? sanitizeReturnTo(session.oauthReturnTo)
+      : undefined;
+  session.oauthReturnTo =
+    sanitizeReturnTo(request.nextUrl.searchParams.get("returnTo")) ??
+    resumedReturnTo;
   await session.save();
 
   const url = buildAuthorizeUrl({
