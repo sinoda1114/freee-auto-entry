@@ -268,6 +268,7 @@ export async function consultAccountingWithLlm(input: {
   const raw = await generateGeminiJson<RawConsultationReport>(
     prompt,
     RESPONSE_SCHEMA,
+    { maxOutputTokens: 8192 },
   );
   const report = validateConsultationReport(raw, input.context.responseMode);
   if (!report) {

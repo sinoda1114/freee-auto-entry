@@ -24,6 +24,9 @@ import {
 } from "@/lib/ai/consultation-model-route";
 import { isE2ETestMode } from "@/lib/e2e/fixtures";
 
+export const CONSULTATION_TRUNCATED_MESSAGE =
+  "回答が長くなりすぎて途中で止まりました。期間や対象を絞って、もう一度質問してください。";
+
 /** エージェントに渡す直近の会話（最新ターンの直前まで） */
 export type ConsultationHistoryTurn = {
   role: "user" | "assistant";
@@ -256,8 +259,12 @@ export async function runConsultationAgent(
       tools,
       stopWhen: stepCountIs(invoiceIntent ? 4 : 10),
       temperature: 0.2,
+      maxOutputTokens: 8192,
     });
 
+    if (result.finishReason === "length") {
+      throw new GeminiApiError(CONSULTATION_TRUNCATED_MESSAGE);
+    }
     const text = result.text?.trim();
     if (!text) {
       throw new GeminiApiError("Gemini API returned an empty response.");

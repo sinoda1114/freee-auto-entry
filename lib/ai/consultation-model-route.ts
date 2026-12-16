@@ -100,6 +100,7 @@ async function classifyWithLite(
     system: CLASSIFIER_SYSTEM,
     prompt: question.trim(),
     temperature: 0,
+    maxOutputTokens: 1024,
   });
   return object.complexity;
 }

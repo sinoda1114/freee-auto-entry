@@ -1,6 +1,6 @@
 import { render, screen, within } from "@/test/test-utils";
 import { describe, expect, it } from "vitest";
-import { HomeDashboard } from "./HomeView";
+import { HomeDashboard, HomeHero } from "./HomeView";
 
 describe("HomeDashboard", () => {
   it("shows support history as an independent workflow group", () => {
@@ -82,5 +82,23 @@ describe("HomeDashboard", () => {
       screen.queryByRole("button", { name: "経費を撮影・登録" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("経費は対応事業所選択時のみ")).toBeInTheDocument();
+  });
+});
+
+describe("HomeHero", () => {
+  it("resumes the previous destination when reconnecting after a disallowed company", () => {
+    render(<HomeHero authError="company_not_allowed" />);
+
+    expect(
+      screen.getByRole("button", { name: "freeeと連携する" }),
+    ).toHaveAttribute("href", "/api/auth/login?resume=1");
+  });
+
+  it("starts a plain login without an auth error", () => {
+    render(<HomeHero />);
+
+    expect(
+      screen.getByRole("button", { name: "freeeと連携する" }),
+    ).toHaveAttribute("href", "/api/auth/login");
   });
 });
