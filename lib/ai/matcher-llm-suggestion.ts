@@ -226,6 +226,7 @@ export async function suggestMatcherFieldsWithGemini(
   const raw = await generateGeminiJson<RawMatcherLlmResponse>(
     prompt,
     RESPONSE_SCHEMA,
+    { maxOutputTokens: 2048 },
   );
   const candidates = validateMatcherLlmCandidates(
     raw,

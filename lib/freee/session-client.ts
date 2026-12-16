@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import type { FreeeCompanyConnection, SessionData } from "@/lib/session";
+import { isCompanyAllowed } from "./company-allowlist";
 import { getFreeeOAuthConfig } from "./config";
 import { refreshAccessToken } from "./oauth";
 import type { FreeeAuth } from "./accounting";
@@ -60,7 +61,11 @@ function withLegacyConnectionMigrated(session: SessionData): FreeeCompanyConnect
 export const getValidFreeeAuth = cache(async (): Promise<FreeeAuth | null> => {
   const session = await getSession();
 
-  if (!session.accessToken || !session.companyId) {
+  if (
+    !session.accessToken ||
+    !session.companyId ||
+    !isCompanyAllowed(session.companyId)
+  ) {
     return null;
   }
 
@@ -171,7 +176,7 @@ export async function switchActiveCompany(
     (candidate) => String(candidate.companyId) === companyId,
   );
 
-  if (!connection) {
+  if (!connection || !isCompanyAllowed(connection.companyId)) {
     return { ok: false, reason: "not-connected" };
   }
 
@@ -229,7 +234,9 @@ export interface ConnectedCompaniesResult {
 export const getConnectedCompanies = cache(
   async (): Promise<ConnectedCompaniesResult> => {
     const session = await getSession();
-    const companies = withLegacyConnectionMigrated(session);
+    const companies = withLegacyConnectionMigrated(session).filter(
+      (connection) => isCompanyAllowed(connection.companyId),
+    );
 
     return {
       companies: companies.map((c) => ({

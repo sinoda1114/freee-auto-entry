@@ -18,7 +18,7 @@ describe("mergeRecentExpenses", () => {
 
     const merged = mergeRecentExpenses(serverRows, [registered]);
 
-    expect(merged.map((expense) => expense.id)).toEqual([9000, 5, 4, 3, 2]);
+    expect(merged.map((expense) => expense.id)).toEqual([9000, 5, 4, 3, 2, 1]);
     expect(merged[0]?.issueDate).toBe("2020-01-01");
   });
 
@@ -29,5 +29,21 @@ describe("mergeRecentExpenses", () => {
     const merged = mergeRecentExpenses(serverRows, [registered]);
 
     expect(merged.map((expense) => expense.id)).toEqual([9000, 5, 4]);
+  });
+
+  it("keeps only the requested count, newest id first", () => {
+    const merged = mergeRecentExpenses(
+      [6, 5, 4, 3, 2, 1].map((id) => row(id)),
+      [row(9000)],
+      2,
+    );
+
+    expect(merged.map((expense) => expense.id)).toEqual([9000, 6]);
+  });
+
+  it("returns the rows that exist when history is shorter than the count", () => {
+    const merged = mergeRecentExpenses([row(3), row(2)], [], 100);
+
+    expect(merged.map((expense) => expense.id)).toEqual([3, 2]);
   });
 });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
+import { isCompanyAllowed } from "@/lib/freee/company-allowlist";
 import { getFreeeOAuthConfig } from "@/lib/freee/config";
 import { refreshAccessToken } from "@/lib/freee/oauth";
 
@@ -26,6 +27,10 @@ export async function GET(request: Request) {
   const session = await getSession();
   if (!session.accessToken || !session.companyId || !session.refreshToken) {
     return NextResponse.redirect(new URL("/api/auth/login", url.origin));
+  }
+
+  if (!isCompanyAllowed(session.companyId)) {
+    return NextResponse.redirect(new URL("/", url.origin));
   }
 
   if (!isTokenExpired(session.expiresAt)) {
