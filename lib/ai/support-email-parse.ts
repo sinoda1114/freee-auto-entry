@@ -193,6 +193,7 @@ export async function parseSupportEmailWithLlm(
     const raw = await generateGeminiJson<RawParsedSupportEmail>(
       buildSupportEmailParsePrompt(trimmed),
       RESPONSE_SCHEMA,
+      { maxOutputTokens: 4096 },
     );
     const parsed = validateParsedSupportEmail(raw, freeeTarget);
     if (!parsed) {

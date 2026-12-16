@@ -197,6 +197,7 @@ export async function extractReceiptOcr(
     imageBase64,
     mimeType,
     OCR_RESPONSE_SCHEMA,
+    { maxOutputTokens: 2048 },
   );
 
   return validateOcrResult(raw, accountItems, taxCodes);

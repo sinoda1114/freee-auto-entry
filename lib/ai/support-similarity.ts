@@ -100,6 +100,7 @@ export async function findSimilarSupportThreads(input: {
     const raw = await generateGeminiJson<RawSimilarityResponse>(
       buildSupportSimilarityPrompt(input),
       RESPONSE_SCHEMA,
+      { maxOutputTokens: 2048 },
     );
     return parseMatches(raw, candidateIds);
   } catch {

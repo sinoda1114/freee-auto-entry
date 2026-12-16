@@ -256,6 +256,7 @@ export async function runConsultationAgent(
       tools,
       stopWhen: stepCountIs(invoiceIntent ? 4 : 10),
       temperature: 0.2,
+      maxOutputTokens: 8192,
     });
 
     const text = result.text?.trim();
