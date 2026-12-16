@@ -10,6 +10,7 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/auth/canonical-site", () => ({
   getCanonicalSiteOrigin: () => "https://example.test",
+  canonicalRedirectUrl: () => null,
 }));
 vi.mock("@/lib/freee/config", () => ({
   getFreeeOAuthConfig: () => ({
@@ -21,6 +22,7 @@ vi.mock("@/lib/freee/config", () => ({
 vi.mock("@/lib/freee/oauth", () => ({
   exchangeCodeForToken: (...args: unknown[]) =>
     exchangeCodeForTokenMock(...args),
+  buildAuthorizeUrl: () => "https://accounts.secure.freee.co.jp/authorize",
 }));
 vi.mock("@/lib/freee/company", () => ({
   getCompanies: async () => [{ id: 11040830, name: "篠田 ITサービス" }],
@@ -30,11 +32,12 @@ vi.mock("@/lib/freee/session-client", () => ({
     saveCompanyConnectionMock(...args),
 }));
 
+import { GET as login } from "../../login/route";
 import { GET } from "./route";
 
-function callbackRequest(): NextRequest {
+function callbackRequest(state = "state-1"): NextRequest {
   return new NextRequest(
-    "https://example.test/api/auth/callback/freee?code=code-1&state=state-1",
+    `https://example.test/api/auth/callback/freee?code=code-1&state=${state}`,
   );
 }
 
@@ -82,6 +85,47 @@ describe("freee OAuth callback company allowlist", () => {
       "https://example.test/?authError=company_not_allowed",
     );
     expect(saveCompanyConnectionMock).not.toHaveBeenCalled();
+  });
+
+  it("returns to the original page after re-selecting an allowed company", async () => {
+    const suicaPage = "/expenses/suica?p=statement-1";
+    const session: Record<string, unknown> = {
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    getSessionMock.mockResolvedValue(session);
+
+    await login(
+      new NextRequest(
+        `https://example.test/api/auth/login?returnTo=${encodeURIComponent(suicaPage)}`,
+      ),
+    );
+    exchangeCodeForTokenMock.mockResolvedValue(tokenFor("99999999"));
+    const rejected = await GET(callbackRequest(session.oauthState as string));
+    expect(rejected.headers.get("location")).toBe(
+      "https://example.test/?authError=company_not_allowed",
+    );
+
+    await login(
+      new NextRequest("https://example.test/api/auth/login?resume=1"),
+    );
+    exchangeCodeForTokenMock.mockResolvedValue(tokenFor("11040830"));
+    const accepted = await GET(callbackRequest(session.oauthState as string));
+
+    expect(accepted.headers.get("location")).toBe(
+      `https://example.test${suicaPage}`,
+    );
+  });
+
+  it("does not reuse an earlier return path on a plain login", async () => {
+    const session: Record<string, unknown> = {
+      oauthReturnTo: "/expenses/suica?p=statement-1",
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    getSessionMock.mockResolvedValue(session);
+
+    await login(new NextRequest("https://example.test/api/auth/login"));
+
+    expect(session.oauthReturnTo).toBeUndefined();
   });
 
   it("rejects every company on Vercel when the allowlist env is missing", async () => {

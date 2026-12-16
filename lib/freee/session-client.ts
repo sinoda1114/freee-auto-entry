@@ -176,7 +176,7 @@ export async function switchActiveCompany(
     (candidate) => String(candidate.companyId) === companyId,
   );
 
-  if (!connection) {
+  if (!connection || !isCompanyAllowed(connection.companyId)) {
     return { ok: false, reason: "not-connected" };
   }
 

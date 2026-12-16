@@ -59,6 +59,9 @@ describe("buildConsultationSystemPrompt", () => {
 describe("runConsultationAgent", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.doUnmock("ai");
+    vi.doUnmock("@/lib/ai/consultation-model-route");
+    vi.doUnmock("@/lib/ai/consultation-tools");
     vi.resetModules();
   });
 
@@ -72,5 +75,37 @@ describe("runConsultationAgent", () => {
     });
     expect(report.summary).toContain("E2E");
     expect(report.mode).toBe("investigate");
+  });
+
+  it("rejects an answer cut off at the output token limit instead of returning it", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.doMock("ai", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("ai")>()),
+      generateText: vi.fn().mockResolvedValue({
+        text: "1月と2月の比較: 1月は",
+        finishReason: "length",
+      }),
+    }));
+    vi.doMock("@/lib/ai/consultation-model-route", () => ({
+      resolveConsultationModel: async () => ({
+        modelId: "gemini-test",
+        tier: "hard",
+        reason: "test",
+      }),
+      logConsultationModelRoute: () => {},
+    }));
+    vi.doMock("@/lib/ai/consultation-tools", () => ({
+      createConsultationTools: () => ({}),
+    }));
+    const { runConsultationAgent, CONSULTATION_TRUNCATED_MESSAGE } =
+      await import("./consultation-agent");
+
+    await expect(
+      runConsultationAgent({
+        auth: { accessToken: "t", companyId: "1" },
+        question: "去年の月次損益を全部比べて",
+      }),
+    ).rejects.toThrow(CONSULTATION_TRUNCATED_MESSAGE);
   });
 });

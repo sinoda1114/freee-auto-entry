@@ -248,7 +248,11 @@ export function HomeHero({
       </p>
       <Button
         as={NextLink}
-        href="/api/auth/login"
+        href={
+          authError === "company_not_allowed"
+            ? "/api/auth/login?resume=1"
+            : "/api/auth/login"
+        }
         color="primary"
         size="sm"
         className="mt-3 font-semibold"

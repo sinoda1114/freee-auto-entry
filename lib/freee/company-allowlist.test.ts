@@ -30,6 +30,14 @@ describe("company allowlist", () => {
     expect(isCompanyAllowed(undefined, allowlist)).toBe(true);
   });
 
+  it("denies every company off Vercel when the env is set but has no valid ID", () => {
+    for (const raw of ["abc", " , ", "11040830a"]) {
+      const allowlist = parseCompanyAllowlist({ FREEE_ALLOWED_COMPANY_IDS: raw });
+      expect(isCompanyAllowed("99999999", allowlist)).toBe(false);
+      expect(isCompanyAllowed("11040830", allowlist)).toBe(false);
+    }
+  });
+
   it("still enforces the list off Vercel when the env is set", () => {
     const allowlist = parseCompanyAllowlist({
       FREEE_ALLOWED_COMPANY_IDS: "11040830",
