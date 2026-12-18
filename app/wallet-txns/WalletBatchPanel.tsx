@@ -12,7 +12,7 @@ import {
 import { useActionState, useMemo, useState } from "react";
 import { ProcessingStatus } from "@/app/components/ProcessingStatus";
 import { useNotifyActionState } from "@/lib/ui/use-notify-action-state";
-import { batchLlmRulesToDrafts } from "@/lib/ai/matcher-batch-llm-suggestion";
+import { batchLlmRulesToDrafts } from "@/lib/ai/matcher-batch-drafts";
 import { MATCHER_CONDITION_LABELS } from "@/lib/freee/matcher-labels";
 import {
   buildRuleDraftsFromPreview,

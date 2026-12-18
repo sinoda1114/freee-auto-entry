@@ -79,7 +79,12 @@ describe("runConsultationAgent", () => {
 
   it("rejects an answer cut off at the output token limit instead of returning it", async () => {
     vi.stubEnv("E2E_TEST_MODE", "");
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GCP_PROJECT_ID", "freee-ai-test");
+    vi.stubEnv("GCP_PROJECT_NUMBER", "123456789012");
+    vi.stubEnv("GCP_SERVICE_ACCOUNT_EMAIL", "vertex-caller@freee-ai-test.iam.gserviceaccount.com");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_ID", "vercel");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID", "vercel-oidc");
+    vi.stubEnv("GCP_VERTEX_LOCATION", "global");
     vi.doMock("ai", async (importOriginal) => ({
       ...(await importOriginal<typeof import("ai")>()),
       generateText: vi.fn().mockResolvedValue({
@@ -107,5 +112,50 @@ describe("runConsultationAgent", () => {
         question: "去年の月次損益を全部比べて",
       }),
     ).rejects.toThrow(CONSULTATION_TRUNCATED_MESSAGE);
+  });
+
+  async function agentFailingWith(error: unknown) {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    vi.stubEnv("GCP_PROJECT_ID", "freee-ai-test");
+    vi.stubEnv("GCP_PROJECT_NUMBER", "123456789012");
+    vi.stubEnv("GCP_SERVICE_ACCOUNT_EMAIL", "vertex-caller@freee-ai-test.iam.gserviceaccount.com");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_ID", "vercel");
+    vi.stubEnv("GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID", "vercel-oidc");
+    vi.stubEnv("GCP_VERTEX_LOCATION", "global");
+    vi.doMock("ai", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("ai")>()),
+      generateText: vi.fn().mockRejectedValue(error),
+    }));
+    vi.doMock("@/lib/ai/consultation-model-route", () => ({
+      resolveConsultationModel: async () => ({ modelId: "gemini-test", tier: "hard", reason: "test" }),
+      logConsultationModelRoute: () => {},
+    }));
+    vi.doMock("@/lib/ai/consultation-tools", () => ({
+      createConsultationTools: () => ({}),
+    }));
+    const { runConsultationAgent } = await import("./consultation-agent");
+    return runConsultationAgent({ auth: { accessToken: "t", companyId: "1" }, question: "今月の損益は？" });
+  }
+
+  it("shows a fixed message, not the upstream error text, and logs only name and status", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const upstream = Object.assign(new Error("Request failed: ya29.secret-token in body"), {
+      name: "GaxiosError",
+      status: 403,
+    });
+
+    await expect(agentFailingWith(upstream)).rejects.toThrow(/^AI相談を取得できませんでした。$/);
+    const logged = JSON.stringify(errorSpy.mock.calls);
+    expect(logged).toContain("GaxiosError");
+    expect(logged).toContain("403");
+    expect(logged).not.toContain("ya29");
+    errorSpy.mockRestore();
+  });
+
+  it("shows the fixed auth message when the token exchange failed underneath the AI SDK", async () => {
+    const { VertexAuthError, VERTEX_AUTH_FAILED_MESSAGE } = await import("./vertex");
+    const wrapped = new Error("headers failed", { cause: new VertexAuthError() });
+
+    await expect(agentFailingWith(wrapped)).rejects.toThrow(VERTEX_AUTH_FAILED_MESSAGE);
   });
 });

@@ -9,6 +9,7 @@ import {
   parseConsultationTarget,
 } from "@/lib/ai/consultation-target";
 import { GeminiApiError } from "@/lib/ai/gemini";
+import { VERTEX_NOT_CONFIGURED_MESSAGE } from "@/lib/ai/vertex";
 import { findSimilarSupportThreads } from "@/lib/ai/support-similarity";
 import { recordSupportInvestigation } from "@/lib/db/support-investigations";
 import { listRecentSupportThreads } from "@/lib/db/support-threads";
@@ -126,8 +127,8 @@ export async function aiConsultationAction(
       return {
         status: "error",
         message:
-          error.message === "GEMINI_API_KEY が設定されていません。"
-            ? "AI相談は未設定です。GEMINI_API_KEY を環境変数に追加してください。"
+          error.message === VERTEX_NOT_CONFIGURED_MESSAGE
+            ? `AI相談は未設定です。${VERTEX_NOT_CONFIGURED_MESSAGE}`
             : error.message,
       };
     }

@@ -1,5 +1,4 @@
 import { generateObject } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { z } from "zod";
 import {
   INVESTIGATE_PATTERN,
@@ -9,7 +8,8 @@ import {
   buildRecipeHistoryText,
   selectRecipes,
 } from "@/lib/ai/consultation-recipes";
-import { getGeminiApiKey, getGeminiModel } from "@/lib/ai/gemini";
+import { getGeminiModel, requireVertexConfig } from "@/lib/ai/gemini";
+import { describeErrorForLog, vertexLanguageModel } from "@/lib/ai/vertex";
 
 /** AI相談の難しい質問向け（品質優先） */
 export const DEFAULT_CONSULTATION_HARD_MODEL = "gemini-3.5-flash";
@@ -87,13 +87,9 @@ export function matchLiteRules(question: string): boolean {
 async function classifyWithLite(
   question: string,
 ): Promise<ComplexityLabel> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not set");
-  }
-  const google = createGoogleGenerativeAI({ apiKey });
+  const config = requireVertexConfig();
   const { object } = await generateObject({
-    model: google(getConsultationLiteModel()),
+    model: vertexLanguageModel(config, getConsultationLiteModel()),
     schema: z.object({
       complexity: z.enum(["simple", "complex"]),
     }),
@@ -160,7 +156,8 @@ export async function resolveConsultationModel(
       tier: "hard",
       reason: "classifier_complex",
     };
-  } catch {
+  } catch (error) {
+    console.warn("[consultation-model-route] classifier failed", describeErrorForLog(error));
     return {
       modelId: hardModel,
       tier: "hard",

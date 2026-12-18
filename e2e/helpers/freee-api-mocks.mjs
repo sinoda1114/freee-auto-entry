@@ -151,7 +151,7 @@ export async function registerFreeeApiMocks(page) {
   });
 
   await page.route(
-    "https://generativelanguage.googleapis.com/**",
+    "https://aiplatform.googleapis.com/**",
     async (route) => {
       return json(route, {
         candidates: [

@@ -1,5 +1,4 @@
 import { generateText, stepCountIs, type ModelMessage } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import type { FreeeAuth } from "@/lib/freee/accounting";
 import type { AccountingConsultationReport } from "@/lib/ai/accounting-consultation";
 import {
@@ -17,7 +16,12 @@ import {
 } from "@/lib/ai/consultation-recipes";
 import { detectResponseMode } from "@/lib/ai/consultation-intent";
 import { parseConsultationTarget } from "@/lib/ai/consultation-target";
-import { getGeminiApiKey, GeminiApiError } from "@/lib/ai/gemini";
+import {
+  GeminiApiError,
+  requireVertexConfig,
+  toUserFacingGeminiError,
+} from "@/lib/ai/gemini";
+import { vertexLanguageModel } from "@/lib/ai/vertex";
 import {
   logConsultationModelRoute,
   resolveConsultationModel,
@@ -223,12 +227,7 @@ export async function runConsultationAgent(
     };
   }
 
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new GeminiApiError("GEMINI_API_KEY が設定されていません。");
-  }
-
-  const google = createGoogleGenerativeAI({ apiKey });
+  const config = requireVertexConfig();
   const history = input.history ?? [];
   const route = await resolveConsultationModel({
     question: input.question,
@@ -253,7 +252,7 @@ export async function runConsultationAgent(
 
   try {
     const result = await generateText({
-      model: google(route.modelId),
+      model: vertexLanguageModel(config, route.modelId),
       system,
       messages,
       tools,
@@ -271,11 +270,6 @@ export async function runConsultationAgent(
     }
     return normalizeReport(text, input.question);
   } catch (error) {
-    if (error instanceof GeminiApiError) {
-      throw error;
-    }
-    const message =
-      error instanceof Error ? error.message : "AI相談を取得できませんでした。";
-    throw new GeminiApiError(message);
+    throw toUserFacingGeminiError(error, "AI相談を取得できませんでした。");
   }
 }
