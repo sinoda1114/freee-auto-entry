@@ -16,7 +16,7 @@
     "postinstall": "node scripts/link-typescript6-for-eslint.mjs"
   },
   "dependencies": {
-    "@ai-sdk/google-vertex": "3.0.195",
+    "@ai-sdk/google-vertex": "5.0.161",
     "@heroui/react": "^2.8.5",
     "@libsql/client": "0.17.4",
     "@vercel/oidc": "6.0.1",
