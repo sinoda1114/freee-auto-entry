@@ -3,8 +3,9 @@ import { AuthGate } from "@/app/components/AuthGate";
 import { PageHeader } from "@/app/components/PageHeader";
 import { PageShell } from "@/app/components/PageShell";
 import { getAccountItems, getTaxCodes } from "@/lib/freee/accounting";
+import { usesOfficerFundsSettlement } from "@/lib/expenses/officer-funds";
 import {
-  getCompanyFiscalYears,
+  getCompanyDetail,
   resolveRegistrableDateRange,
 } from "@/lib/freee/company";
 import { isExpenseCompany } from "@/lib/freee/company-policy";
@@ -72,12 +73,12 @@ export default async function SuicaExpensePage({
     );
   }
 
-  const [accountItems, taxCodes, fiscalYears] = await Promise.all([
+  const [accountItems, taxCodes, companyDetail] = await Promise.all([
     getAccountItems(auth),
     getTaxCodes(auth),
-    getCompanyFiscalYears(auth).catch(() => []),
+    getCompanyDetail(auth),
   ]);
-  const dateRange = resolveRegistrableDateRange(fiscalYears);
+  const dateRange = resolveRegistrableDateRange(companyDetail.fiscalYears);
   const defaultAccountItemId = pickTravelAccountItemId(accountItems);
   const defaultAccount = accountItems.find(
     (item) => item.id === defaultAccountItemId,
@@ -112,6 +113,9 @@ export default async function SuicaExpensePage({
         defaultAccountItemId={defaultAccountItemId}
         defaultTaxCode={defaultTaxCode}
         dateRange={dateRange}
+        settleWithOfficerFunds={usesOfficerFundsSettlement(
+          companyDetail.orgCode,
+        )}
       />
     </PageShell>
   );

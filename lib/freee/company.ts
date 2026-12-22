@@ -1,4 +1,5 @@
 import type { FreeeAuth } from "@/lib/freee/accounting";
+import { e2eOrgCodeForCompany, isE2ETestMode } from "@/lib/e2e/fixtures";
 
 const ACCOUNTING_API_BASE = "https://api.freee.co.jp/api/1";
 
@@ -35,6 +36,13 @@ export function mapTaxMethodLabel(code: number | null): string {
 export interface RegistrableDateRange {
   startDate: string;
   endDate: string;
+}
+
+export type CompanyOrgCode = 1 | 2;
+
+export interface CompanyDetail {
+  orgCode: CompanyOrgCode;
+  fiscalYears: FiscalYear[];
 }
 
 interface RawCompany {
@@ -107,13 +115,46 @@ export async function getCompanies(accessToken: string): Promise<FreeeCompany[]>
   }));
 }
 
-/**
- * 事業所詳細から会計年度一覧を取得する。
- * (GET /api/1/companies/{id})
- */
-export async function getCompanyFiscalYears(
-  auth: FreeeAuth,
-): Promise<FiscalYear[]> {
+function isCompanyOrgCode(value: unknown): value is CompanyOrgCode {
+  return value === 1 || value === 2;
+}
+
+function mapFiscalYears(rawYears: RawFiscalYear[]): FiscalYear[] {
+  return rawYears.map((fy) => ({
+    id: fy.id,
+    startDate: fy.start_date,
+    endDate: fy.end_date,
+    isClosed: fy.is_closed,
+    taxAccountMethod:
+      typeof fy.tax_account_method === "number" ? fy.tax_account_method : null,
+    taxMethod: typeof fy.tax_method === "number" ? fy.tax_method : null,
+  }));
+}
+
+function parseFiscalYears(data: unknown): FiscalYear[] {
+  if (
+    !isRecord(data) ||
+    !isRecord(data.company) ||
+    !Array.isArray(data.company.fiscal_years) ||
+    !data.company.fiscal_years.every(isRawFiscalYear)
+  ) {
+    throw new Error("freee company detail API response is invalid");
+  }
+  return mapFiscalYears(data.company.fiscal_years);
+}
+
+function parseOrgCode(data: unknown): CompanyOrgCode {
+  if (
+    !isRecord(data) ||
+    !isRecord(data.company) ||
+    !isCompanyOrgCode(data.company.org_code)
+  ) {
+    throw new Error("freee company detail API response is invalid");
+  }
+  return data.company.org_code;
+}
+
+async function fetchCompanyDetailPayload(auth: FreeeAuth): Promise<unknown> {
   const res = await fetch(
     `${ACCOUNTING_API_BASE}/companies/${auth.companyId}`,
     {
@@ -130,25 +171,52 @@ export async function getCompanyFiscalYears(
     );
   }
 
-  const data: unknown = await res.json();
-  if (
-    !isRecord(data) ||
-    !isRecord(data.company) ||
-    !Array.isArray(data.company.fiscal_years) ||
-    !data.company.fiscal_years.every(isRawFiscalYear)
-  ) {
-    throw new Error("freee company detail API response is invalid");
+  return res.json();
+}
+
+/**
+ * 事業所詳細から会計年度一覧を取得する。
+ * (GET /api/1/companies/{id})
+ */
+export async function getCompanyFiscalYears(
+  auth: FreeeAuth,
+): Promise<FiscalYear[]> {
+  return parseFiscalYears(await fetchCompanyDetailPayload(auth));
+}
+
+/**
+ * 事業所詳細から種別を取得する。
+ * (GET /api/1/companies/{id})
+ */
+export async function getCompanyOrgCode(
+  auth: FreeeAuth,
+): Promise<CompanyOrgCode> {
+  return (await getCompanyDetail(auth)).orgCode;
+}
+
+/**
+ * 事業所詳細から種別と会計年度を一度に取得する。
+ * 会計年度が読めないときは空配列にし、種別は必須とする。
+ */
+export async function getCompanyDetail(
+  auth: FreeeAuth,
+): Promise<CompanyDetail> {
+  if (isE2ETestMode()) {
+    return {
+      orgCode: e2eOrgCodeForCompany(auth.companyId),
+      fiscalYears: [],
+    };
   }
 
-  return data.company.fiscal_years.map((fy) => ({
-    id: fy.id,
-    startDate: fy.start_date,
-    endDate: fy.end_date,
-    isClosed: fy.is_closed,
-    taxAccountMethod:
-      typeof fy.tax_account_method === "number" ? fy.tax_account_method : null,
-    taxMethod: typeof fy.tax_method === "number" ? fy.tax_method : null,
-  }));
+  const data = await fetchCompanyDetailPayload(auth);
+  const orgCode = parseOrgCode(data);
+  let fiscalYears: FiscalYear[] = [];
+  try {
+    fiscalYears = parseFiscalYears(data);
+  } catch {
+    fiscalYears = [];
+  }
+  return { orgCode, fiscalYears };
 }
 
 /** 取引登録可能な会計年度の日付範囲（未締め優先、当日を含む年度を優先） */

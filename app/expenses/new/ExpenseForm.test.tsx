@@ -33,6 +33,7 @@ function renderForm() {
       companyId="11122591"
       accountItems={accountItems}
       taxCodes={taxCodes}
+      settleWithOfficerFunds
     />,
   );
 }
@@ -220,6 +221,7 @@ describe("ExpenseForm duplicate warning", () => {
         companyId="11122591"
         accountItems={[{ id: 10, name: "消耗品費", defaultTaxCode: 136 }]}
         taxCodes={taxCodes}
+        settleWithOfficerFunds
       />,
     );
 
@@ -293,6 +295,7 @@ describe("ExpenseForm tax auto select", () => {
         companyId="11122591"
         accountItems={mixedAccounts}
         taxCodes={mixedTaxes}
+        settleWithOfficerFunds
       />,
     );
   }
@@ -336,6 +339,7 @@ describe("ExpenseForm tax auto select", () => {
         companyId="11122591"
         accountItems={[{ id: 5, name: "広告宣伝費", defaultTaxCode: 34 }]}
         taxCodes={[{ code: 136, name: "課対仕入10%" }]}
+        settleWithOfficerFunds
       />,
     );
     const issueDate = screen.getByLabelText("発生日");
@@ -530,6 +534,7 @@ describe("ExpenseForm tax auto select", () => {
           { code: 136, name: "課対仕入10%" },
           { code: 129, name: "課税売上10%" },
         ]}
+        settleWithOfficerFunds
       />,
     );
     fireEvent.change(screen.getByLabelText("発生日"), {

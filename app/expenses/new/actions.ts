@@ -6,6 +6,7 @@ import {
   createDeal,
   getAccountItems,
   getTaxCodes,
+  type CreateDealInput,
 } from "@/lib/freee/accounting";
 import {
   findDuplicateExpenses,
@@ -13,8 +14,9 @@ import {
   type ExpenseDuplicateWarning,
   type ExpenseIdentity,
 } from "@/lib/expenses/duplicate-expense";
-import { resolveOfficerFundsPayment } from "@/lib/expenses/officer-funds";
+import { resolveCompanyExpensePayment } from "@/lib/expenses/officer-funds";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
+import { getCompanyOrgCode } from "@/lib/freee/company";
 import { listExpenseIdentitiesOnDate } from "@/lib/freee/expense-duplicates";
 import { getAppMemoTagId } from "@/lib/freee/memo-tag";
 import { uploadReceipt } from "@/lib/freee/receipts";
@@ -140,18 +142,24 @@ export async function createExpenseAction(
   }
 
   try {
-    const [memoTagId, accountItems] = await Promise.all([
+    const [memoTagId, accountItems, orgCode] = await Promise.all([
       getAppMemoTagId(auth),
       getAccountItems(auth),
+      getCompanyOrgCode(auth),
     ]);
-    const officerFunds = resolveOfficerFundsPayment(
+    const settlement = resolveCompanyExpensePayment(
+      orgCode,
       accountItems,
       issueDate,
       amount,
     );
-    if (!officerFunds.ok) {
-      return { status: "error", message: officerFunds.message };
+    if (!settlement.ok) {
+      return { status: "error", message: settlement.message };
     }
+    const settleWithOfficerFunds = settlement.settleWithOfficerFunds;
+    const payment: CreateDealInput["payment"] = settleWithOfficerFunds
+      ? settlement.payment
+      : undefined;
 
     const deal = await createDeal(auth, {
       issueDate,
@@ -161,7 +169,7 @@ export async function createExpenseAction(
       ...(description ? { description } : {}),
       memoTagIds: memoTagId ? [memoTagId] : undefined,
       receiptIds,
-      payment: officerFunds.payment,
+      ...(payment ? { payment } : {}),
     });
 
     revalidatePath("/expenses/new");
@@ -169,7 +177,9 @@ export async function createExpenseAction(
     return {
       status: "success",
       dealId: deal.id,
-      message: "役員資金で決済まで登録しました。",
+      message: settleWithOfficerFunds
+        ? "役員資金で決済まで登録しました。"
+        : "経費を登録しました。",
       registeredExpense: {
         id: deal.id,
         issueDate,

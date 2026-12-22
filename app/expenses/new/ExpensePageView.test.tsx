@@ -42,13 +42,14 @@ function load(
   return Promise.resolve({ rows, unavailable });
 }
 
-function pageFor(companyId: string) {
+function pageFor(companyId: string, settleWithOfficerFunds: boolean) {
   return (
     <HeroUIProvider>
       <ExpensePageView
         companyId={companyId}
         accountItems={accountItems}
         taxCodes={taxCodes}
+        settleWithOfficerFunds={settleWithOfficerFunds}
         recentExpenses={load([])}
       />
     </HeroUIProvider>
@@ -94,6 +95,7 @@ async function renderPage(
         companyId="11122591"
         accountItems={accountItems}
         taxCodes={taxCodes}
+        settleWithOfficerFunds
         recentExpenses={load(recentExpenses, recentExpensesUnavailable)}
       />,
     );
@@ -199,12 +201,26 @@ describe("ExpensePageView recent expenses", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("まだ登録した経費はありません。")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "経費を登録" })).toBeInTheDocument();
+    expect(
+      screen.getByText("登録すると、出金元口座は役員資金で決済します。"),
+    ).toBeInTheDocument();
     const register = screen.getByRole("button", { name: "登録する" });
     const recent = screen.getByRole("heading", { name: "最近登録した経費" });
     expect(
       register.compareDocumentPosition(recent) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("hides officer-funds copy for a sole proprietor company", async () => {
+    await act(async () => {
+      render(pageFor("11040830", false));
+    });
+
+    expect(screen.getByRole("heading", { name: "経費を登録" })).toBeInTheDocument();
+    expect(
+      screen.queryByText("登録すると、出金元口座は役員資金で決済します。"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows fewer than five registered expenses with date, amount, account, and description", async () => {
@@ -323,6 +339,7 @@ describe("ExpensePageView recent expenses", () => {
             companyId="11040830"
             accountItems={accountItems}
             taxCodes={taxCodes}
+            settleWithOfficerFunds={false}
             recentExpenses={load([])}
           />
         </HeroUIProvider>,
@@ -353,7 +370,7 @@ describe("ExpensePageView recent expenses", () => {
     });
 
     await act(async () => {
-      view.rerender(pageFor("11040830"));
+      view.rerender(pageFor("11040830", false));
     });
     await act(async () => {
       finishRegistration(registeredResult());
@@ -398,6 +415,7 @@ describe("ExpensePageView recent expenses", () => {
         companyId="11122591"
         accountItems={accountItems}
         taxCodes={taxCodes}
+        settleWithOfficerFunds
         recentExpenses={promise}
       />,
     );
@@ -543,6 +561,7 @@ describe("ExpensePageView recent expenses", () => {
             companyId="11040830"
             accountItems={accountItems}
             taxCodes={taxCodes}
+            settleWithOfficerFunds={false}
             recentExpenses={load([])}
           />
         </HeroUIProvider>,
@@ -573,6 +592,7 @@ describe("ExpensePageView recent expenses", () => {
             companyId="11040830"
             accountItems={accountItems}
             taxCodes={taxCodes}
+            settleWithOfficerFunds={false}
             recentExpenses={load([])}
           />
         </HeroUIProvider>,
