@@ -1,10 +1,14 @@
 "use server";
 
-import { createDeal, getAccountItems } from "@/lib/freee/accounting";
-import { resolveOfficerFundsPayment } from "@/lib/expenses/officer-funds";
+import {
+  createDeal,
+  getAccountItems,
+  type CreateDealInput,
+} from "@/lib/freee/accounting";
+import { resolveCompanyExpensePayment } from "@/lib/expenses/officer-funds";
 import {
   formatDealCreateError,
-  getCompanyFiscalYears,
+  getCompanyDetail,
   isDateInRegistrableRange,
   resolveRegistrableDateRange,
 } from "@/lib/freee/company";
@@ -144,13 +148,14 @@ export async function createSuicaExpensesAction(
     };
   }
 
-  let dateRange = null;
+  let companyDetail;
   try {
-    const fiscalYears = await getCompanyFiscalYears(auth);
-    dateRange = resolveRegistrableDateRange(fiscalYears);
-  } catch {
-    // 年度取得失敗時は freee 側バリデーションに委ねる
+    companyDetail = await getCompanyDetail(auth);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "不明なエラーです。";
+    return { status: "error", message };
   }
+  const dateRange = resolveRegistrableDateRange(companyDetail.fiscalYears);
 
   const outOfRange = selected.filter(
     (item) => !isDateInRegistrableRange(item.date, dateRange),
@@ -212,18 +217,23 @@ export async function createSuicaExpensesAction(
       getAppMemoTagId(auth),
       getAccountItems(auth),
     ]);
-    const officerFunds = resolveOfficerFundsPayment(
+    const settlement = resolveCompanyExpensePayment(
+      companyDetail.orgCode,
       accountItems,
       toCreate[0]?.date ?? "",
       toCreate[0]?.amount ?? 0,
     );
-    if (!officerFunds.ok) {
+    if (!settlement.ok) {
       return {
         status: "error",
-        message: officerFunds.message,
+        message: settlement.message,
         skippedDuplicateCount: totalSkipped,
       };
     }
+    const settleWithOfficerFunds = settlement.settleWithOfficerFunds;
+    const officerPayment: CreateDealInput["payment"] = settleWithOfficerFunds
+      ? settlement.payment
+      : undefined;
 
     for (const item of toCreate) {
       const deal = await createDeal(auth, {
@@ -233,11 +243,15 @@ export async function createSuicaExpensesAction(
         amount: item.amount,
         description: formatSuicaExpenseDescription(item),
         memoTagIds: memoTagId ? [memoTagId] : undefined,
-        payment: {
-          ...officerFunds.payment,
-          date: item.date,
-          amount: item.amount,
-        },
+        ...(officerPayment
+          ? {
+              payment: {
+                ...officerPayment,
+                date: item.date,
+                amount: item.amount,
+              },
+            }
+          : {}),
       });
       dealIds.push(deal.id);
       existing.add(fingerprintFromItem(item));
@@ -249,7 +263,9 @@ export async function createSuicaExpensesAction(
       dealIds,
       registeredCount: dealIds.length,
       skippedDuplicateCount: totalSkipped,
-      message: `${dealIds.length}件を役員資金で決済まで登録しました。${skipNote}`,
+      message: settleWithOfficerFunds
+        ? `${dealIds.length}件を役員資金で決済まで登録しました。${skipNote}`
+        : `${dealIds.length}件を登録しました。${skipNote}`,
     };
   } catch (error) {
     const raw = error instanceof Error ? error.message : "不明なエラーです。";

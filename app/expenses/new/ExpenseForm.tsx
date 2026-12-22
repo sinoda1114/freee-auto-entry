@@ -53,11 +53,13 @@ export function ExpenseForm({
   companyId,
   accountItems,
   taxCodes,
+  settleWithOfficerFunds,
   onRegistered,
 }: {
   companyId: string;
   accountItems: AccountItem[];
   taxCodes: TaxCode[];
+  settleWithOfficerFunds: boolean;
   onRegistered?: (expense: RecentExpenseRow) => void;
 }) {
   const [state, setState] = useState<ExpenseFormState>(initialState);
@@ -416,7 +418,9 @@ export function ExpenseForm({
         notifySuccess(
           "登録しました",
           result.message ??
-            `取引ID: ${result.dealId}。役員資金で決済済みです。`,
+            (settleWithOfficerFunds
+              ? `取引ID: ${result.dealId}。役員資金で決済済みです。`
+              : `取引ID: ${result.dealId}`),
         );
         resetFormFields();
         requestAnimationFrame(() => {
@@ -478,7 +482,9 @@ export function ExpenseForm({
             登録しました（取引ID: {lastSuccessDealId}）。
           </p>
           <p className="text-xs text-green-700/80 dark:text-green-300/80">
-            役員資金で決済済みです。続けて登録できます。フォームは空に戻しています。
+            {settleWithOfficerFunds
+              ? "役員資金で決済済みです。続けて登録できます。フォームは空に戻しています。"
+              : "続けて登録できます。フォームは空に戻しています。"}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -896,9 +902,11 @@ export function ExpenseForm({
           </div>
         </div>
       ) : null}
-      <p className="text-sm font-medium text-[var(--freee-text)]">
-        登録すると、出金元口座は役員資金で決済します。
-      </p>
+      {settleWithOfficerFunds ? (
+        <p className="text-sm font-medium text-[var(--freee-text)]">
+          登録すると、出金元口座は役員資金で決済します。
+        </p>
+      ) : null}
       <button
         type="submit"
         disabled={isPending || isOcrPending}

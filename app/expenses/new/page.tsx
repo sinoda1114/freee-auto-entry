@@ -6,6 +6,8 @@ import {
   type AccountItem,
   type FreeeAuth,
 } from "@/lib/freee/accounting";
+import { usesOfficerFundsSettlement } from "@/lib/expenses/officer-funds";
+import { getCompanyOrgCode } from "@/lib/freee/company";
 import { isExpenseCompany } from "@/lib/freee/company-policy";
 import { listRecentRegisteredExpenses } from "@/lib/freee/recent-expenses";
 import {
@@ -55,9 +57,10 @@ export default async function NewExpensePage() {
     );
   }
 
-  const [accountItems, taxCodes] = await Promise.all([
+  const [accountItems, taxCodes, orgCode] = await Promise.all([
     getAccountItems(auth),
     getTaxCodes(auth),
+    getCompanyOrgCode(auth),
   ]);
 
   return (
@@ -65,6 +68,7 @@ export default async function NewExpensePage() {
       companyId={auth.companyId}
       accountItems={accountItems}
       taxCodes={taxCodes}
+      settleWithOfficerFunds={usesOfficerFundsSettlement(orgCode)}
       recentExpenses={loadRecentExpenses(auth, accountItems)}
     />
   );

@@ -27,6 +27,7 @@ interface ExpensePageViewProps {
   companyId: string;
   accountItems: AccountItem[];
   taxCodes: TaxCode[];
+  settleWithOfficerFunds: boolean;
   recentExpenses: Promise<RecentExpensesLoad>;
 }
 
@@ -290,6 +291,7 @@ export function ExpensePageView({
   companyId,
   accountItems,
   taxCodes,
+  settleWithOfficerFunds,
   recentExpenses,
 }: ExpensePageViewProps) {
   const [trackedCompanyId, setTrackedCompanyId] = useState(companyId);
@@ -408,7 +410,11 @@ export function ExpensePageView({
       </Button>
       <PageHeader
         title="経費を登録"
-        description="領収書をカメラ撮影、選択、または貼り付け（Ctrl+V / ⌘V）すると OCR で自動入力し、freee 会計へ登録します。登録と同時に、出金元口座は役員資金で決済します。"
+        description={
+          settleWithOfficerFunds
+            ? "領収書をカメラ撮影、選択、または貼り付け（Ctrl+V / ⌘V）すると OCR で自動入力し、freee 会計へ登録します。登録と同時に、出金元口座は役員資金で決済します。"
+            : "領収書をカメラ撮影、選択、または貼り付け（Ctrl+V / ⌘V）すると OCR で自動入力し、freee 会計へ登録します。"
+        }
       />
       <p className="mt-3 text-sm text-[var(--freee-text-muted)]">
         Suica の履歴は{" "}
@@ -418,13 +424,15 @@ export function ExpensePageView({
         >
           Suica経費登録
         </NextLink>
-        で CSV 取り込み（または Android でかざし）できます。こちらも役員資金で決済します。
+        で CSV 取り込み（または Android でかざし）できます。
+        {settleWithOfficerFunds ? "こちらも役員資金で決済します。" : ""}
       </p>
       <div className="panel mt-4 px-4 py-4">
         <ExpenseForm
           companyId={companyId}
           accountItems={accountItems}
           taxCodes={taxCodes}
+          settleWithOfficerFunds={settleWithOfficerFunds}
           onRegistered={(expense) => {
             const shown = queryRef.current;
             setJustRegistered((current) => [...current, expense]);

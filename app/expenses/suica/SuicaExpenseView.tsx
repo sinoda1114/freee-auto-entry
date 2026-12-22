@@ -51,6 +51,7 @@ export function SuicaExpenseView({
   defaultAccountItemId,
   defaultTaxCode,
   dateRange = null,
+  settleWithOfficerFunds,
 }: {
   items: SuicaTransitItem[];
   accountItems: AccountItem[];
@@ -58,6 +59,7 @@ export function SuicaExpenseView({
   defaultAccountItemId: number | null;
   defaultTaxCode: number | null;
   dateRange?: RegistrableDateRange | null;
+  settleWithOfficerFunds: boolean;
 }) {
   const [items, setItems] = useState<SuicaTransitItem[]>(initialItems);
   const [alreadyRegistered, setAlreadyRegistered] = useState<Set<number>>(
@@ -255,17 +257,17 @@ export function SuicaExpenseView({
           skippedDuplicates > 0
             ? `（重複 ${skippedDuplicates} 件はスキップ）`
             : "";
+        const successMessage = settleWithOfficerFunds
+          ? `${allDealIds.length}件を役員資金で決済まで登録しました。${skipNote}`
+          : `${allDealIds.length}件を登録しました。${skipNote}`;
         setState({
           status: "success",
           dealIds: allDealIds,
           registeredCount: allDealIds.length,
           skippedDuplicateCount: skippedDuplicates,
-          message: `${allDealIds.length}件を役員資金で決済まで登録しました。${skipNote}`,
+          message: successMessage,
         });
-        notifySuccess(
-          "Suica経費を登録しました",
-          `${allDealIds.length}件を役員資金で決済まで登録しました。${skipNote}`,
-        );
+        notifySuccess("Suica経費を登録しました", successMessage);
         setSelected(new Set());
         // 登録後は指紋が増えるので再照合
         const dupes = await refreshDuplicates(items, encodedItems);
@@ -302,7 +304,9 @@ export function SuicaExpenseView({
         </p>
         <p className="text-xs text-[var(--freee-text-muted)]">
           Suica 読取アプリや会員サイトなどから書き出した CSV
-          を選んでください。登録と同時に役員資金で決済します。すでに freee
+          を選んでください。
+          {settleWithOfficerFunds ? "登録と同時に役員資金で決済します。" : null}
+          すでに freee
           にある明細（日付・金額・内容が同じ）は自動で除外します。
         </p>
         <input
@@ -521,9 +525,11 @@ export function SuicaExpenseView({
             </div>
           ) : null}
 
-          <p className="text-sm font-medium text-[var(--freee-text)]">
-            登録すると、出金元口座は役員資金で決済します。
-          </p>
+          {settleWithOfficerFunds ? (
+            <p className="text-sm font-medium text-[var(--freee-text)]">
+              登録すると、出金元口座は役員資金で決済します。
+            </p>
+          ) : null}
           <Button
             color="primary"
             isDisabled={

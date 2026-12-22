@@ -6,6 +6,13 @@ export function isE2ETestMode(): boolean {
   return process.env.E2E_TEST_MODE === "1";
 }
 
+/** E2E の個人事業主事業所。Playwright の route mock はサーバー fetch を拾えない。 */
+export const E2E_SOLE_PROPRIETOR_COMPANY_ID = "11040830";
+
+export function e2eOrgCodeForCompany(companyId: string): 1 | 2 {
+  return companyId === E2E_SOLE_PROPRIETOR_COMPANY_ID ? 2 : 1;
+}
+
 export const e2eWalletTransactions: WalletTransaction[] = [
   {
     id: 101,

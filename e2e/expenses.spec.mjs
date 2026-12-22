@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   bootstrapE2ESession,
+  E2E_COMPANY_ID,
   E2E_NON_EXPENSE_COMPANY_ID,
   E2E_SHINODA_IT_COMPANY_ID,
   registerFreeeApiMocks,
@@ -59,7 +60,7 @@ test.describe("経費（領収書）E2E", () => {
     ).toBeVisible();
     await expect(
       page.getByText("登録すると、出金元口座は役員資金で決済します。"),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: "最近登録した経費" }),
     ).toBeVisible();
@@ -169,6 +170,21 @@ test.describe("経費（領収書）E2E", () => {
       30,
     );
     await expect(skeleton).toHaveCount(0);
+  });
+
+  test("株式会社では役員資金の案内が残る", async ({ page }) => {
+    await bootstrapE2ESession(page, {
+      companyId: E2E_COMPANY_ID,
+    });
+
+    await page.goto("/expenses/new");
+
+    await expect(
+      page.getByRole("heading", { name: "経費を登録" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("登録すると、出金元口座は役員資金で決済します。"),
+    ).toBeVisible();
   });
 
   test("非対応事業所では経費がブロックされる", async ({ page }) => {

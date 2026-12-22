@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getValidFreeeAuthMock = vi.fn();
 const getAppMemoTagIdMock = vi.fn();
 const getAccountItemsMock = vi.fn();
+const getCompanyOrgCodeMock = vi.fn();
 const createDealMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const listExpenseIdentitiesOnDateMock = vi.fn();
@@ -21,6 +22,15 @@ vi.mock("@/lib/freee/accounting", () => ({
   getTaxCodes: vi.fn(),
   createDeal: (...args: unknown[]) => createDealMock(...args),
 }));
+vi.mock("@/lib/freee/company", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/freee/company")>(
+    "@/lib/freee/company",
+  );
+  return {
+    ...actual,
+    getCompanyOrgCode: (...args: unknown[]) => getCompanyOrgCodeMock(...args),
+  };
+});
 vi.mock("@/lib/freee/expense-duplicates", () => ({
   listExpenseIdentitiesOnDate: (...args: unknown[]) =>
     listExpenseIdentitiesOnDateMock(...args),
@@ -58,6 +68,7 @@ describe("createExpenseAction", () => {
     });
     getAppMemoTagIdMock.mockResolvedValue(7);
     getAccountItemsMock.mockResolvedValue(accountItems);
+    getCompanyOrgCodeMock.mockResolvedValue(1);
     createDealMock.mockResolvedValue({ id: 9000 });
     listExpenseIdentitiesOnDateMock.mockResolvedValue([]);
   });
@@ -78,6 +89,17 @@ describe("createExpenseAction", () => {
     });
     expect(revalidatePathMock).toHaveBeenCalledTimes(1);
     expect(revalidatePathMock).toHaveBeenCalledWith("/expenses/new");
+    expect(createDealMock).toHaveBeenCalledWith(
+      { accessToken: "token", companyId: "11122591" },
+      expect.objectContaining({
+        payment: {
+          date: "2020-01-01",
+          amount: 880,
+          fromWalletableType: "private_account_item",
+          fromWalletableId: 99,
+        },
+      }),
+    );
   });
 
   it("does not revalidate when registration fails", async () => {
@@ -88,6 +110,28 @@ describe("createExpenseAction", () => {
     expect(result.status).toBe("error");
     expect(createDealMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("registers a sole-proprietor expense without the officer borrowing account", async () => {
+    getValidFreeeAuthMock.mockResolvedValue({
+      accessToken: "token",
+      companyId: "11040830",
+    });
+    getCompanyOrgCodeMock.mockResolvedValue(2);
+    getAccountItemsMock.mockResolvedValue([accountItems[0]]);
+
+    const result = await createExpenseAction({ status: "idle" }, expenseFormData());
+
+    expect(result).toMatchObject({
+      status: "success",
+      dealId: 9000,
+      message: "経費を登録しました。",
+    });
+    expect(createDealMock).toHaveBeenCalledWith(
+      { accessToken: "token", companyId: "11040830" },
+      expect.not.objectContaining({ payment: expect.anything() }),
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/expenses/new");
   });
 
   it("warns without creating a deal when the date and amount already exist", async () => {
