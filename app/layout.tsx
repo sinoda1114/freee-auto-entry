@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BIZ_UDGothic, JetBrains_Mono } from "next/font/google";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/app-brand";
+import { getSession } from "@/lib/session";
+import { companyBackgroundTone } from "@/lib/company-background";
 import { AppHeader } from "./AppHeader";
 import { HeaderFallback } from "./components/HeaderFallback";
 import { Providers } from "./providers";
@@ -32,16 +34,24 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+async function activeCompanyBackgroundTone() {
+  const session = await getSession();
+  return companyBackgroundTone(session.companyId);
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const companyBg = await activeCompanyBackgroundTone();
+
   return (
     <html
       lang="ja"
       suppressHydrationWarning
       className={`${bizUdGothic.variable} ${jetBrainsMono.variable} h-full antialiased`}
+      data-company-bg={companyBg}
     >
       <body className="flex min-h-full flex-col bg-[var(--freee-bg)] text-[var(--freee-text)]">
         <Providers>
