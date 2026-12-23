@@ -1,3 +1,5 @@
+import { isSessionAuthenticated, type SessionData } from "@/lib/session";
+
 export type CompanyBackgroundTone = "default" | "shinoda";
 
 /** 会社切替と同じ companyId。表示名では判定しない。11122591 は株式会社Waalsforce。 */
@@ -19,4 +21,14 @@ export function companyBackgroundTone(
     return "default";
   }
   return COMPANY_BACKGROUND_TONES[String(companyId)] ?? "default";
+}
+
+/** 未認証なら既存の既定色。期限切れでもセッションに残った事業所 ID は使わない。 */
+export function companyBackgroundToneForSession(
+  session: SessionData,
+): CompanyBackgroundTone {
+  if (!isSessionAuthenticated(session)) {
+    return "default";
+  }
+  return companyBackgroundTone(session.companyId);
 }

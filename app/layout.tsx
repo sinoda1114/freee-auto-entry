@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BIZ_UDGothic, JetBrains_Mono } from "next/font/google";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/app-brand";
+import { companyBackgroundToneForSession } from "@/lib/company-background";
 import { getSession } from "@/lib/session";
-import { companyBackgroundTone } from "@/lib/company-background";
 import { AppHeader } from "./AppHeader";
 import { HeaderFallback } from "./components/HeaderFallback";
 import { Providers } from "./providers";
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 
 async function activeCompanyBackgroundTone() {
   const session = await getSession();
-  return companyBackgroundTone(session.companyId);
+  return companyBackgroundToneForSession(session);
 }
 
 export default async function RootLayout({
