@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildReceiptOcrPrompt,
+  extractClaudeReceiptOcr,
   extractReceiptOcr,
   resolveMasterName,
   validateOcrResult,
@@ -9,6 +10,10 @@ import {
 vi.mock("./vertex", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./vertex")>()),
   getVertexAccessToken: vi.fn(async () => "test-access-token"),
+}));
+
+vi.mock("./claude", () => ({
+  createClaudeJsonWithImage: vi.fn(),
 }));
 
 const accountItems = [
@@ -334,6 +339,61 @@ describe("extractReceiptOcr", () => {
     });
 
     fetchMock.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it("Claude 経路でも validateOcrResult を適用する", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const { createClaudeJsonWithImage } = await import("./claude");
+    vi.mocked(createClaudeJsonWithImage).mockResolvedValue({
+      issueDate: "2026-12-01",
+      amount: 2480,
+      description: "タクシー利用",
+      accountItemName: "旅費交通費",
+      taxName: "課対仕入10%",
+    });
+
+    const result = await extractClaudeReceiptOcr(
+      "base64data",
+      "image/png",
+      accountItems,
+      taxCodes,
+    );
+
+    expect(result).toEqual({
+      issueDate: "2026-12-01",
+      amount: 2480,
+      description: "タクシー利用",
+      accountItemName: "旅費交通費",
+      taxName: "課対仕入10%",
+    });
+    expect(createClaudeJsonWithImage).toHaveBeenCalledWith(
+      expect.stringContaining("旅費交通費"),
+      "base64data",
+      "image/png",
+      { maxTokens: 4096 },
+    );
+    vi.unstubAllEnvs();
+  });
+
+  it("Claude が金額を文字列で返しても整数に直す", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const { createClaudeJsonWithImage } = await import("./claude");
+    vi.mocked(createClaudeJsonWithImage).mockResolvedValue({
+      issueDate: "2026-12-01",
+      amount: "2,480",
+      description: "タクシー利用",
+      accountItemName: "旅費交通費",
+      taxName: "課対仕入10%",
+    });
+
+    const result = await extractClaudeReceiptOcr(
+      "base64data",
+      "image/png",
+      accountItems,
+      taxCodes,
+    );
+    expect(result.amount).toBe(2480);
     vi.unstubAllEnvs();
   });
 });

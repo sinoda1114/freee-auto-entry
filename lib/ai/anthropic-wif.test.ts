@@ -130,4 +130,54 @@ describe("Claude API via Vercel OIDC", () => {
     expect(logged).not.toContain("vercel-oidc-subject-token");
     expect(logged).not.toContain("rejected");
   });
+
+  it("sends a receipt image to Claude and parses the JSON reply", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url === "https://api.anthropic.com/v1/oauth/token") {
+        return Response.json({ access_token: "anthropic-federated-token" });
+      }
+      if (url === "https://api.anthropic.com/v1/messages") {
+        return Response.json({
+          content: [
+            {
+              type: "text",
+              text: '```json\n{"issueDate":"2026-12-01","amount":2480}\n```',
+            },
+          ],
+        });
+      }
+      return new Response("unexpected host", { status: 599 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { createClaudeJsonWithImage } = await import("./claude");
+    const result = await createClaudeJsonWithImage<{
+      issueDate: string;
+      amount: number;
+    }>("read receipt", "abc123", "image/png", { maxTokens: 2048 });
+
+    expect(result).toEqual({ issueDate: "2026-12-01", amount: 2480 });
+    const messageCall = fetchMock.mock.calls.find(
+      ([url]) => String(url) === "https://api.anthropic.com/v1/messages",
+    );
+    expect(JSON.parse(String(messageCall?.[1]?.body))).toMatchObject({
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: "image/png",
+                data: "abc123",
+              },
+            },
+            { type: "text", text: "read receipt" },
+          ],
+        },
+      ],
+    });
+  });
 });

@@ -9,6 +9,16 @@ import {
   readAnthropicWifConfig,
 } from "@/lib/ai/anthropic-wif";
 
+type MessageContent =
+  | string
+  | Array<
+      | { type: "text"; text: string }
+      | {
+          type: "image";
+          source: { type: "base64"; media_type: string; data: string };
+        }
+    >;
+
 type MessageResponse = {
   content?: Array<{ type?: unknown; text?: unknown }>;
 };
@@ -21,8 +31,15 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-export async function createClaudeTextMessage(
-  prompt: string,
+function parseJsonObject(text: string): unknown {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const raw = fenced?.[1]?.trim() || trimmed;
+  return JSON.parse(raw) as unknown;
+}
+
+async function createClaudeMessage(
+  content: MessageContent,
   options: { maxTokens: number; model?: string },
 ): Promise<{ model: string; text: string }> {
   const config = readAnthropicWifConfig();
@@ -43,7 +60,7 @@ export async function createClaudeTextMessage(
       model,
       max_tokens: options.maxTokens,
       output_config: { effort: "low" },
-      messages: [{ role: "user", content: prompt }],
+      messages: [{ role: "user", content }],
     }),
   });
 
@@ -65,4 +82,34 @@ export async function createClaudeTextMessage(
     throw new AnthropicWifError(ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE);
   }
   return { model, text };
+}
+
+export async function createClaudeTextMessage(
+  prompt: string,
+  options: { maxTokens: number; model?: string },
+): Promise<{ model: string; text: string }> {
+  return createClaudeMessage(prompt, options);
+}
+
+export async function createClaudeJsonWithImage<T>(
+  prompt: string,
+  imageBase64: string,
+  mimeType: string,
+  options: { maxTokens: number; model?: string },
+): Promise<T> {
+  const { text } = await createClaudeMessage(
+    [
+      {
+        type: "image",
+        source: { type: "base64", media_type: mimeType, data: imageBase64 },
+      },
+      { type: "text", text: prompt },
+    ],
+    options,
+  );
+  try {
+    return parseJsonObject(text) as T;
+  } catch {
+    throw new AnthropicWifError(ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE);
+  }
 }

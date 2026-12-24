@@ -4,6 +4,7 @@ import {
   type TaxCode,
 } from "@/lib/freee/accounting";
 import { isE2ETestMode } from "@/lib/e2e/fixtures";
+import { createClaudeJsonWithImage } from "./claude";
 import { generateGeminiJsonWithImage } from "./gemini";
 
 export interface OcrResult {
@@ -59,6 +60,8 @@ const OCR_RESPONSE_SCHEMA = {
     "taxName",
   ],
 } as const;
+
+const OCR_MAX_OUTPUT_TOKENS = 4096;
 
 function normalizeLabel(value: string): string {
   return value.replace(/[\s　]/g, "").toLowerCase();
@@ -163,6 +166,31 @@ export function validateOcrResult(
   return { issueDate, amount, description, accountItemName, taxName };
 }
 
+function e2eOcrResult(
+  accountItems: AccountItem[],
+  taxCodes: TaxCode[],
+): OcrResult {
+  const accountItemName = accountItems[0]?.name ?? null;
+  const taxName =
+    (accountItemName
+      ? taxCodes.find(
+          (tax) =>
+            tax.code ===
+            accountItems.find((item) => item.name === accountItemName)
+              ?.defaultTaxCode,
+        )?.name
+      : null) ??
+    taxCodes[0]?.name ??
+    null;
+  return {
+    issueDate: "2026-07-01",
+    amount: 1100,
+    description: "タクシー利用",
+    accountItemName,
+    taxName,
+  };
+}
+
 export async function extractReceiptOcr(
   imageBase64: string,
   mimeType: string,
@@ -170,25 +198,7 @@ export async function extractReceiptOcr(
   taxCodes: TaxCode[],
 ): Promise<OcrResult> {
   if (isE2ETestMode()) {
-    const accountItemName = accountItems[0]?.name ?? null;
-    const taxName =
-      (accountItemName
-        ? taxCodes.find(
-            (tax) =>
-              tax.code ===
-              accountItems.find((item) => item.name === accountItemName)
-                ?.defaultTaxCode,
-          )?.name
-        : null) ??
-      taxCodes[0]?.name ??
-      null;
-    return {
-      issueDate: "2026-07-01",
-      amount: 1100,
-      description: "タクシー利用",
-      accountItemName,
-      taxName,
-    };
+    return e2eOcrResult(accountItems, taxCodes);
   }
 
   const prompt = buildReceiptOcrPrompt(accountItems, taxCodes);
@@ -197,8 +207,33 @@ export async function extractReceiptOcr(
     imageBase64,
     mimeType,
     OCR_RESPONSE_SCHEMA,
-    { maxOutputTokens: 2048 },
+    { maxOutputTokens: OCR_MAX_OUTPUT_TOKENS },
   );
 
   return validateOcrResult(raw, accountItems, taxCodes);
+}
+
+export async function extractClaudeReceiptOcr(
+  imageBase64: string,
+  mimeType: string,
+  accountItems: AccountItem[],
+  taxCodes: TaxCode[],
+): Promise<OcrResult> {
+  if (isE2ETestMode()) {
+    return e2eOcrResult(accountItems, taxCodes);
+  }
+
+  const prompt = buildReceiptOcrPrompt(accountItems, taxCodes);
+  const raw = await createClaudeJsonWithImage<RawOcrResponse>(
+    prompt,
+    imageBase64,
+    mimeType,
+    { maxTokens: OCR_MAX_OUTPUT_TOKENS },
+  );
+  const amount =
+    typeof raw.amount === "string"
+      ? Number.parseInt(raw.amount.replace(/[^\d]/g, ""), 10)
+      : raw.amount;
+
+  return validateOcrResult({ ...raw, amount }, accountItems, taxCodes);
 }
