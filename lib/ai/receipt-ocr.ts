@@ -191,7 +191,7 @@ function e2eOcrResult(
   };
 }
 
-export async function extractReceiptOcr(
+export async function extractGeminiReceiptOcr(
   imageBase64: string,
   mimeType: string,
   accountItems: AccountItem[],
@@ -213,7 +213,7 @@ export async function extractReceiptOcr(
   return validateOcrResult(raw, accountItems, taxCodes);
 }
 
-export async function extractClaudeReceiptOcr(
+export async function extractReceiptOcr(
   imageBase64: string,
   mimeType: string,
   accountItems: AccountItem[],

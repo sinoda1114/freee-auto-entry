@@ -110,18 +110,27 @@ export async function getAnthropicAccessToken(
     throw new AnthropicWifError(ANTHROPIC_WIF_AUTH_FAILED_MESSAGE);
   }
 
-  const response = await fetch(ANTHROPIC_TOKEN_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-      federation_rule_id: config.federationRuleId,
-      organization_id: config.organizationId,
-      service_account_id: config.serviceAccountId,
-      workspace_id: config.workspaceId,
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(ANTHROPIC_TOKEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+        federation_rule_id: config.federationRuleId,
+        organization_id: config.organizationId,
+        service_account_id: config.serviceAccountId,
+        workspace_id: config.workspaceId,
+      }),
+    });
+  } catch (error) {
+    console.error(
+      "[anthropic-wif] token exchange failed",
+      describeAnthropicErrorForLog(error),
+    );
+    throw new AnthropicWifError(ANTHROPIC_WIF_AUTH_FAILED_MESSAGE);
+  }
 
   const body = (await readJson(response)) as TokenResponse | null;
   const accessToken =

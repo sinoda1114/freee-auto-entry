@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/ai/receipt-ocr", () => ({
   extractReceiptOcr: vi.fn(),
-  extractClaudeReceiptOcr: vi.fn(),
+  extractGeminiReceiptOcr: vi.fn(),
 }));
 
 describe("POST /api/internal/receipt-ocr-compare", () => {
@@ -47,19 +47,19 @@ describe("POST /api/internal/receipt-ocr-compare", () => {
     expect(response.status).toBe(404);
   });
 
-  it("returns Gemini and Claude OCR results for the same image", async () => {
+  it("returns Gemini and production OCR results for the same image", async () => {
     vi.stubEnv("CLAUDE_WIF_CHECK_TOKEN", "check-token");
-    const { extractReceiptOcr, extractClaudeReceiptOcr } = await import(
+    const { extractReceiptOcr, extractGeminiReceiptOcr } = await import(
       "@/lib/ai/receipt-ocr"
     );
-    vi.mocked(extractReceiptOcr).mockResolvedValue({
+    vi.mocked(extractGeminiReceiptOcr).mockResolvedValue({
       issueDate: "2026-12-01",
       amount: 2480,
       description: "タクシー利用",
       accountItemName: "旅費交通費",
       taxName: "課対仕入10%",
     });
-    vi.mocked(extractClaudeReceiptOcr).mockResolvedValue({
+    vi.mocked(extractReceiptOcr).mockResolvedValue({
       issueDate: "2026-12-01",
       amount: 2480,
       description: "タクシー",
@@ -77,12 +77,14 @@ describe("POST /api/internal/receipt-ocr-compare", () => {
         },
         body: JSON.stringify({
           imageBase64: "abc123",
-          mimeType: "image/png",
+          mimeType: "application/pdf",
         }),
       }),
     );
 
     expect(response.status).toBe(200);
+    expect(extractGeminiReceiptOcr).toHaveBeenCalledOnce();
+    expect(extractReceiptOcr).toHaveBeenCalledOnce();
     await expect(response.json()).resolves.toEqual({
       ok: true,
       gemini: {

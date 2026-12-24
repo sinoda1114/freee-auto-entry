@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildReceiptOcrPrompt,
-  extractClaudeReceiptOcr,
+  extractGeminiReceiptOcr,
   extractReceiptOcr,
   resolveMasterName,
   validateOcrResult,
@@ -265,10 +265,10 @@ describe("validateOcrResult", () => {
   });
 });
 
-describe("extractReceiptOcr", () => {
+describe("extractGeminiReceiptOcr", () => {
   it("E2E_TEST_MODE=1 の場合はフィクスチャを返す", async () => {
     vi.stubEnv("E2E_TEST_MODE", "1");
-    const result = await extractReceiptOcr(
+    const result = await extractGeminiReceiptOcr(
       "base64",
       "image/png",
       accountItems,
@@ -315,7 +315,7 @@ describe("extractReceiptOcr", () => {
       new Response(JSON.stringify(mockResponse), { status: 200 }),
     );
 
-    const result = await extractReceiptOcr(
+    const result = await extractGeminiReceiptOcr(
       "base64data",
       "image/jpeg",
       accountItems,
@@ -341,8 +341,26 @@ describe("extractReceiptOcr", () => {
     fetchMock.mockRestore();
     vi.unstubAllEnvs();
   });
+});
 
-  it("Claude 経路でも validateOcrResult を適用する", async () => {
+describe("extractReceiptOcr", () => {
+  it("E2E_TEST_MODE=1 の場合はフィクスチャを返す", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "1");
+    const result = await extractReceiptOcr(
+      "base64",
+      "image/png",
+      accountItems,
+      taxCodes,
+    );
+    expect(result.issueDate).toBe("2026-07-01");
+    expect(result.amount).toBe(1100);
+    expect(result.description).toBe("タクシー利用");
+    expect(result.accountItemName).toBe("旅費交通費");
+    expect(result.taxName).toBe("課対仕入10%");
+    vi.unstubAllEnvs();
+  });
+
+  it("本番経路は Claude を呼び Vertex は呼ばない", async () => {
     vi.stubEnv("E2E_TEST_MODE", "");
     const { createClaudeJsonWithImage } = await import("./claude");
     vi.mocked(createClaudeJsonWithImage).mockResolvedValue({
@@ -352,8 +370,9 @@ describe("extractReceiptOcr", () => {
       accountItemName: "旅費交通費",
       taxName: "課対仕入10%",
     });
+    const fetchMock = vi.spyOn(global, "fetch");
 
-    const result = await extractClaudeReceiptOcr(
+    const result = await extractReceiptOcr(
       "base64data",
       "image/png",
       accountItems,
@@ -373,6 +392,8 @@ describe("extractReceiptOcr", () => {
       "image/png",
       { maxTokens: 4096 },
     );
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockRestore();
     vi.unstubAllEnvs();
   });
 
@@ -387,13 +408,39 @@ describe("extractReceiptOcr", () => {
       taxName: "課対仕入10%",
     });
 
-    const result = await extractClaudeReceiptOcr(
+    const result = await extractReceiptOcr(
       "base64data",
       "image/png",
       accountItems,
       taxCodes,
     );
     expect(result.amount).toBe(2480);
+    vi.unstubAllEnvs();
+  });
+
+  it("PDF も Claude 経路へ渡す", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const { createClaudeJsonWithImage } = await import("./claude");
+    vi.mocked(createClaudeJsonWithImage).mockResolvedValue({
+      issueDate: "2026-12-01",
+      amount: 2480,
+      description: "タクシー利用",
+      accountItemName: "旅費交通費",
+      taxName: "課対仕入10%",
+    });
+
+    await extractReceiptOcr(
+      "pdfdata",
+      "application/pdf",
+      accountItems,
+      taxCodes,
+    );
+    expect(createClaudeJsonWithImage).toHaveBeenCalledWith(
+      expect.stringContaining("旅費交通費"),
+      "pdfdata",
+      "application/pdf",
+      { maxTokens: 4096 },
+    );
     vi.unstubAllEnvs();
   });
 });

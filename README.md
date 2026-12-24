@@ -25,13 +25,15 @@ npm run dev
 
 `.env.local` の設定内容は `.env.example` を参照。
 
-## AI 機能（Vertex AI）
+## AI 機能
 
-AI相談・AI提案・レシート OCR・サポートのメール整形は、Vertex AI の Gemini を呼ぶ。API キーは使わない。Vercel が発行する OIDC トークンを GCP の Workload Identity Federation でサービスアカウントのアクセストークンに交換する（`lib/ai/vertex.ts`）。
+AI相談・AI提案・サポートのメール整形は、Vertex AI の Gemini を呼ぶ。レシート OCR は Claude を呼ぶ。どちらも静的な API キーは使わない。Gemini は Vercel OIDC を GCP Workload Identity Federation で交換し（`lib/ai/vertex.ts`）、Claude は Anthropic Workload Identity Federation で交換する（`lib/ai/anthropic-wif.ts`）。
 
-- 必要な環境変数は `GCP_PROJECT_ID`・`GCP_PROJECT_NUMBER`・`GCP_SERVICE_ACCOUNT_EMAIL`・`GCP_WORKLOAD_IDENTITY_POOL_ID`・`GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`・`GCP_VERTEX_LOCATION`（`global`）の 6 つ。
-- AI 機能は Vercel の Production でだけ動く。ローカルと Preview では AI 機能がエラーを返す（画面は壊れない）。
-- 6 つのどれかが無いときは、AI 機能だけが「未設定」のエラーを返す。
+- Gemini に必要な環境変数は `GCP_PROJECT_ID`・`GCP_PROJECT_NUMBER`・`GCP_SERVICE_ACCOUNT_EMAIL`・`GCP_WORKLOAD_IDENTITY_POOL_ID`・`GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`・`GCP_VERTEX_LOCATION`（`global`）の 6 つ。
+- Claude に必要な環境変数は `ANTHROPIC_FEDERATION_RULE_ID`・`ANTHROPIC_ORGANIZATION_ID`・`ANTHROPIC_SERVICE_ACCOUNT_ID`・`ANTHROPIC_WORKSPACE_ID` の 4 つ。
+- Gemini の AI 機能は Vercel の Production でだけ動く。ローカルと Preview では Gemini 機能がエラーを返す（画面は壊れない）。
+- レシート OCR は Vercel の Production と Preview で動く。ローカルでは Vercel OIDC が無いとエラーを返す。
+- 必要な環境変数のどれかが無いときは、その AI 機能だけが「未設定」のエラーを返す。
 
 ## 運用ルール
 
