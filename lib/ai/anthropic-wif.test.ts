@@ -180,4 +180,91 @@ describe("Claude API via Vercel OIDC", () => {
       ],
     });
   });
+
+  it("sends a PDF receipt as a Claude document block", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url === "https://api.anthropic.com/v1/oauth/token") {
+        return Response.json({ access_token: "anthropic-federated-token" });
+      }
+      if (url === "https://api.anthropic.com/v1/messages") {
+        return Response.json({
+          content: [{ type: "text", text: '{"issueDate":"2026-12-01","amount":2480}' }],
+        });
+      }
+      return new Response("unexpected host", { status: 599 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { createClaudeJsonWithImage } = await import("./claude");
+    await createClaudeJsonWithImage(
+      "read receipt",
+      "pdf123",
+      "application/pdf",
+      { maxTokens: 2048 },
+    );
+
+    const messageCall = fetchMock.mock.calls.find(
+      ([url]) => String(url) === "https://api.anthropic.com/v1/messages",
+    );
+    expect(JSON.parse(String(messageCall?.[1]?.body))).toMatchObject({
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "document",
+              source: {
+                type: "base64",
+                media_type: "application/pdf",
+                data: "pdf123",
+              },
+            },
+            { type: "text", text: "read receipt" },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("rejects HEIC before calling Claude", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+    const { AnthropicWifError } = await import("./anthropic-wif");
+    const { createClaudeJsonWithImage, CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE } =
+      await import("./claude");
+
+    await expect(
+      createClaudeJsonWithImage("read receipt", "heic123", "image/heic", {
+        maxTokens: 2048,
+      }),
+    ).rejects.toThrow(CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(AnthropicWifError).toBeDefined();
+  });
+
+  it("rejects a null JSON reply from Claude", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input) => {
+        const url = String(input);
+        if (url === "https://api.anthropic.com/v1/oauth/token") {
+          return Response.json({ access_token: "anthropic-federated-token" });
+        }
+        return Response.json({
+          content: [{ type: "text", text: "null" }],
+        });
+      }),
+    );
+    const { createClaudeJsonWithImage } = await import("./claude");
+    const { ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE } = await import(
+      "./anthropic-wif"
+    );
+
+    await expect(
+      createClaudeJsonWithImage("read receipt", "abc123", "image/png", {
+        maxTokens: 2048,
+      }),
+    ).rejects.toThrow(ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE);
+  });
 });

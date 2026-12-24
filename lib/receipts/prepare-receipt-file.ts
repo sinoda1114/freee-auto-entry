@@ -1,3 +1,8 @@
+import {
+  CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE,
+  isClaudeNativeReceiptImage,
+} from "./receipt-ocr-media";
+
 /** Vercel Serverless のリクエスト上限は約 4.5MB。multipart 余裕を見てこれ以下に抑える。 */
 export const RECEIPT_UPLOAD_MAX_BYTES = 3.5 * 1024 * 1024;
 
@@ -73,22 +78,7 @@ function scaledSize(
   };
 }
 
-/**
- * カメラ写真など大きな画像を、Server Action / Vercel 上限内に収まるよう JPEG 圧縮する。
- * PDF や既に小さい画像はそのまま返す。
- */
-export async function prepareReceiptFileForUpload(file: File): Promise<File> {
-  if (file.type === "application/pdf" || !file.type.startsWith("image/")) {
-    if (isReceiptFileTooLarge(file)) {
-      throw new Error(receiptTooLargeMessage(file));
-    }
-    return file;
-  }
-
-  if (file.size <= RECEIPT_OCR_TARGET_BYTES && file.type === "image/jpeg") {
-    return file;
-  }
-
+async function convertImageToJpegFile(file: File): Promise<File> {
   let bitmap: ImageBitmap | null = null;
   try {
     bitmap = await createImageBitmap(file);
@@ -108,16 +98,50 @@ export async function prepareReceiptFileForUpload(file: File): Promise<File> {
       );
     }
 
-    // 元より大きい場合は元ファイルを使う（既に小さなPNG等）
-    if (blob.size >= file.size && file.size <= RECEIPT_UPLOAD_MAX_BYTES) {
-      return file;
-    }
-
     const baseName = file.name.replace(/\.[^.]+$/, "") || "receipt";
     return new File([blob], `${baseName}.jpg`, {
       type: "image/jpeg",
       lastModified: Date.now(),
     });
+  } finally {
+    bitmap?.close();
+  }
+}
+
+/**
+ * カメラ写真など大きな画像を、Server Action / Vercel 上限内に収まるよう JPEG 圧縮する。
+ * PDF や既に小さい JPEG はそのまま返す。Claude が読めない画像は JPEG に変換する。
+ */
+export async function prepareReceiptFileForUpload(file: File): Promise<File> {
+  if (file.type === "application/pdf" || !file.type.startsWith("image/")) {
+    if (isReceiptFileTooLarge(file)) {
+      throw new Error(receiptTooLargeMessage(file));
+    }
+    return file;
+  }
+
+  if (!isClaudeNativeReceiptImage(file.type)) {
+    try {
+      return await convertImageToJpegFile(file);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("大きすぎ")) {
+        throw error;
+      }
+      throw new Error(CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE);
+    }
+  }
+
+  if (file.size <= RECEIPT_OCR_TARGET_BYTES && file.type === "image/jpeg") {
+    return file;
+  }
+
+  try {
+    const jpegFile = await convertImageToJpegFile(file);
+    // 元より大きい場合は元ファイルを使う（既に小さなPNG等）
+    if (jpegFile.size >= file.size && file.size <= RECEIPT_UPLOAD_MAX_BYTES) {
+      return file;
+    }
+    return jpegFile;
   } catch (error) {
     if (error instanceof Error && error.message.includes("大きすぎ")) {
       throw error;
@@ -127,7 +151,5 @@ export async function prepareReceiptFileForUpload(file: File): Promise<File> {
     }
     // 圧縮できない環境では、上限内ならそのまま送る
     return file;
-  } finally {
-    bitmap?.close();
   }
 }

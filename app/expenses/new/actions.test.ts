@@ -42,7 +42,9 @@ vi.mock("@/lib/ai/receipt-ocr", () => ({
   extractReceiptOcr: vi.fn(),
 }));
 
-import { createExpenseAction } from "./actions";
+import { createExpenseAction, ocrReceiptAction } from "./actions";
+import { uploadReceipt } from "@/lib/freee/receipts";
+import { CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE } from "@/lib/receipts/receipt-ocr-media";
 
 const accountItems = [
   { id: 10, name: "消耗品費", defaultTaxCode: 136 },
@@ -277,5 +279,31 @@ describe("createExpenseAction", () => {
 
     expect(result.status).toBe("success");
     expect(createDealMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ocrReceiptAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getValidFreeeAuthMock.mockResolvedValue({
+      accessToken: "token",
+      companyId: "11122591",
+    });
+  });
+
+  it("rejects HEIC before uploading the receipt to freee", async () => {
+    const formData = new FormData();
+    formData.set(
+      "file",
+      new File(["heic"], "receipt.heic", { type: "image/heic" }),
+    );
+
+    const result = await ocrReceiptAction(formData);
+
+    expect(result).toEqual({
+      status: "error",
+      message: CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE,
+    });
+    expect(uploadReceipt).not.toHaveBeenCalled();
   });
 });

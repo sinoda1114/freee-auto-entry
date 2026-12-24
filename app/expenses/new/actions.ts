@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { extractReceiptOcr, type OcrResult } from "@/lib/ai/receipt-ocr";
 import {
+  CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE,
+  resolveClaudeReceiptMedia,
+} from "@/lib/receipts/receipt-ocr-media";
+import {
   createDeal,
   getAccountItems,
   getTaxCodes,
@@ -48,6 +52,13 @@ export async function ocrReceiptAction(formData: FormData): Promise<OcrActionRes
     return { status: "error", message: "ファイルを選択してください。" };
   }
 
+  const mimeType = file.type || "application/octet-stream";
+  try {
+    resolveClaudeReceiptMedia(mimeType);
+  } catch {
+    return { status: "error", message: CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE };
+  }
+
   try {
     const [accountItems, taxCodes] = await Promise.all([
       getAccountItems(auth),
@@ -60,13 +71,13 @@ export async function ocrReceiptAction(formData: FormData): Promise<OcrActionRes
       auth,
       arrayBuffer,
       file.name,
-      file.type || "application/octet-stream",
+      mimeType,
     );
 
     const imageBase64 = Buffer.from(arrayBuffer).toString("base64");
     const ocrResult = await extractReceiptOcr(
       imageBase64,
-      file.type || "application/octet-stream",
+      mimeType,
       accountItems,
       taxCodes,
     );

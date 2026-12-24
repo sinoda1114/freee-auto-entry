@@ -4,10 +4,18 @@ import {
   ANTHROPIC_WIF_NOT_CONFIGURED_MESSAGE,
   ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE,
   AnthropicWifError,
+  describeAnthropicErrorForLog,
   getAnthropicAccessToken,
   getClaudeSonnetModel,
   readAnthropicWifConfig,
 } from "@/lib/ai/anthropic-wif";
+import {
+  CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE,
+  resolveClaudeReceiptMedia,
+  type ClaudeImageMediaType,
+} from "@/lib/receipts/receipt-ocr-media";
+
+export { CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE };
 
 type MessageContent =
   | string
@@ -15,7 +23,19 @@ type MessageContent =
       | { type: "text"; text: string }
       | {
           type: "image";
-          source: { type: "base64"; media_type: string; data: string };
+          source: {
+            type: "base64";
+            media_type: ClaudeImageMediaType;
+            data: string;
+          };
+        }
+      | {
+          type: "document";
+          source: {
+            type: "base64";
+            media_type: "application/pdf";
+            data: string;
+          };
         }
     >;
 
@@ -31,11 +51,52 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function parseJsonObject(text: string): unknown {
+function parseJsonObject(text: string): Record<string, unknown> {
   const trimmed = text.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   const raw = fenced?.[1]?.trim() || trimmed;
-  return JSON.parse(raw) as unknown;
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new AnthropicWifError(ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function receiptContentBlock(
+  imageBase64: string,
+  mimeType: string,
+): Exclude<MessageContent, string>[number] {
+  let media;
+  try {
+    media = resolveClaudeReceiptMedia(mimeType);
+  } catch {
+    throw new AnthropicWifError(CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE);
+  }
+  switch (media.kind) {
+    case "pdf":
+      return {
+        type: "document",
+        source: {
+          type: "base64",
+          media_type: "application/pdf",
+          data: imageBase64,
+        },
+      };
+    case "image":
+      return {
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: media.mediaType,
+          data: imageBase64,
+        },
+      };
+    default: {
+      const exhaustive: never = media;
+      void exhaustive;
+      throw new AnthropicWifError(CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE);
+    }
+  }
 }
 
 async function createClaudeMessage(
@@ -49,20 +110,26 @@ async function createClaudeMessage(
 
   const accessToken = await getAnthropicAccessToken(config);
   const model = options.model?.trim() || getClaudeSonnetModel();
-  const response = await fetch(ANTHROPIC_MESSAGES_URL, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "anthropic-version": ANTHROPIC_VERSION,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: options.maxTokens,
-      output_config: { effort: "low" },
-      messages: [{ role: "user", content }],
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(ANTHROPIC_MESSAGES_URL, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "anthropic-version": ANTHROPIC_VERSION,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: options.maxTokens,
+        output_config: { effort: "low" },
+        messages: [{ role: "user", content }],
+      }),
+    });
+  } catch (error) {
+    console.error("[claude] messages failed", describeAnthropicErrorForLog(error));
+    throw new AnthropicWifError(ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE);
+  }
 
   const body = (await readJson(response)) as MessageResponse | null;
   if (!response.ok) {
@@ -98,18 +165,13 @@ export async function createClaudeJsonWithImage<T>(
   options: { maxTokens: number; model?: string },
 ): Promise<T> {
   const { text } = await createClaudeMessage(
-    [
-      {
-        type: "image",
-        source: { type: "base64", media_type: mimeType, data: imageBase64 },
-      },
-      { type: "text", text: prompt },
-    ],
+    [receiptContentBlock(imageBase64, mimeType), { type: "text", text: prompt }],
     options,
   );
   try {
     return parseJsonObject(text) as T;
-  } catch {
+  } catch (error) {
+    if (error instanceof AnthropicWifError) throw error;
     throw new AnthropicWifError(ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE);
   }
 }
