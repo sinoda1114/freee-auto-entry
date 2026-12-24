@@ -6,7 +6,7 @@ vi.mock("@vercel/oidc", () => ({
 
 const ENV = {
   ANTHROPIC_FEDERATION_RULE_ID: "fdrl_testruleid01",
-  ANTHROPIC_ORGANIZATION_ID: "a35a7876-621b-4757-b5ec-efdabafe4b87",
+  ANTHROPIC_ORGANIZATION_ID: "00000000-0000-4000-8000-000000000001",
   ANTHROPIC_SERVICE_ACCOUNT_ID: "svac_testservice01",
   ANTHROPIC_WORKSPACE_ID: "wrkspc_testworkspace01",
 };
@@ -25,7 +25,7 @@ describe("readAnthropicWifConfig", () => {
     const { readAnthropicWifConfig } = await import("./anthropic-wif");
     expect(readAnthropicWifConfig(ENV)).toEqual({
       federationRuleId: "fdrl_testruleid01",
-      organizationId: "a35a7876-621b-4757-b5ec-efdabafe4b87",
+      organizationId: "00000000-0000-4000-8000-000000000001",
       serviceAccountId: "svac_testservice01",
       workspaceId: "wrkspc_testworkspace01",
     });
@@ -90,7 +90,7 @@ describe("Claude API via Vercel OIDC", () => {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: "vercel-oidc-subject-token",
       federation_rule_id: "fdrl_testruleid01",
-      organization_id: "a35a7876-621b-4757-b5ec-efdabafe4b87",
+      organization_id: "00000000-0000-4000-8000-000000000001",
       service_account_id: "svac_testservice01",
       workspace_id: "wrkspc_testworkspace01",
     });
