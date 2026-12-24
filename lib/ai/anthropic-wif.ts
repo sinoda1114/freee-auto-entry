@@ -6,6 +6,7 @@ export const ANTHROPIC_TOKEN_URL = "https://api.anthropic.com/v1/oauth/token";
 export const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 export const ANTHROPIC_VERSION = "2026-10-21";
 export const DEFAULT_CLAUDE_SONNET_MODEL = "claude-sonnet-5-6";
+export const CLAUDE_CHECK_MAX_TOKENS = 1024;
 
 export const ANTHROPIC_WIF_NOT_CONFIGURED_MESSAGE =
   "Claude の接続設定（ANTHROPIC_*）がありません。";
@@ -83,10 +84,6 @@ type TokenResponse = {
   access_token?: unknown;
 };
 
-type MessageResponse = {
-  content?: Array<{ type?: unknown; text?: unknown }>;
-};
-
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
@@ -139,49 +136,4 @@ export async function getAnthropicAccessToken(
     );
   }
   return accessToken;
-}
-
-export async function createClaudeTextMessage(
-  prompt: string,
-  options: { maxTokens: number; model?: string } = { maxTokens: 64 },
-): Promise<{ model: string; text: string }> {
-  const config = readAnthropicWifConfig();
-  if (!config) {
-    throw new AnthropicWifError(ANTHROPIC_WIF_NOT_CONFIGURED_MESSAGE);
-  }
-
-  const accessToken = await getAnthropicAccessToken(config);
-  const model = options.model?.trim() || getClaudeSonnetModel();
-  const response = await fetch(ANTHROPIC_MESSAGES_URL, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "anthropic-version": ANTHROPIC_VERSION,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: options.maxTokens,
-      messages: [{ role: "user", content: prompt }],
-    }),
-  });
-
-  const body = (await readJson(response)) as MessageResponse | null;
-  if (!response.ok) {
-    console.error("[anthropic-wif] messages failed", { status: response.status });
-    throw new AnthropicWifError(
-      ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE,
-      response.status,
-    );
-  }
-
-  const text = body?.content
-    ?.filter((part) => part.type === "text" && typeof part.text === "string")
-    .map((part) => part.text)
-    .join("")
-    .trim();
-  if (!text) {
-    throw new AnthropicWifError(ANTHROPIC_WIF_REQUEST_FAILED_MESSAGE);
-  }
-  return { model, text };
 }

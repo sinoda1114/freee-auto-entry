@@ -1,8 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import {
-  AnthropicWifError,
-  createClaudeTextMessage,
-} from "@/lib/ai/anthropic-wif";
+import { AnthropicWifError, CLAUDE_CHECK_MAX_TOKENS } from "@/lib/ai/anthropic-wif";
+import { createClaudeTextMessage } from "@/lib/ai/claude";
 
 function tokensMatch(actual: string, expected: string): boolean {
   const actualBuffer = Buffer.from(actual);
@@ -12,6 +10,10 @@ function tokensMatch(actual: string, expected: string): boolean {
 }
 
 export async function POST(request: Request) {
+  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "preview") {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
+
   const expectedToken = process.env.CLAUDE_WIF_CHECK_TOKEN?.trim();
   if (!expectedToken) {
     return Response.json({ error: "Not found" }, { status: 404 });
@@ -29,7 +31,7 @@ export async function POST(request: Request) {
   try {
     const result = await createClaudeTextMessage(
       "Reply with the single word pong.",
-      { maxTokens: 16 },
+      { maxTokens: CLAUDE_CHECK_MAX_TOKENS },
     );
     return Response.json({
       ok: true,
@@ -37,11 +39,10 @@ export async function POST(request: Request) {
       text: result.text,
     });
   } catch (error) {
-    const status = error instanceof AnthropicWifError ? (error.status ?? 502) : 502;
     const message =
       error instanceof AnthropicWifError
         ? error.message
         : "Claude の応答を取得できませんでした。";
-    return Response.json({ ok: false, error: message }, { status });
+    return Response.json({ ok: false, error: message }, { status: 502 });
   }
 }

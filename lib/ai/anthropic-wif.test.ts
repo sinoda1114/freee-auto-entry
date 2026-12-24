@@ -74,8 +74,8 @@ describe("Claude API via Vercel OIDC", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { getVercelOidcToken } = await import("@vercel/oidc");
-    const { createClaudeTextMessage } = await import("./anthropic-wif");
-    const result = await createClaudeTextMessage("ping", { maxTokens: 16 });
+    const { createClaudeTextMessage } = await import("./claude");
+    const result = await createClaudeTextMessage("ping", { maxTokens: 1024 });
 
     expect(result).toEqual({ model: "claude-sonnet-5-6", text: "pong" });
     expect(getVercelOidcToken).toHaveBeenCalledWith({
@@ -102,6 +102,11 @@ describe("Claude API via Vercel OIDC", () => {
       "Bearer anthropic-federated-token",
     );
     expect(new Headers(messageCall?.[1]?.headers).get("x-api-key")).toBeNull();
+    expect(JSON.parse(String(messageCall?.[1]?.body))).toMatchObject({
+      model: "claude-sonnet-5-6",
+      max_tokens: 1024,
+      output_config: { effort: "low" },
+    });
   });
 
   it("fails closed when the token exchange is rejected, without logging the assertion", async () => {
@@ -115,12 +120,11 @@ describe("Claude API via Vercel OIDC", () => {
         ),
       ),
     );
-    const { createClaudeTextMessage, AnthropicWifError } = await import(
-      "./anthropic-wif"
-    );
+    const { AnthropicWifError } = await import("./anthropic-wif");
+    const { createClaudeTextMessage } = await import("./claude");
 
     await expect(
-      createClaudeTextMessage("ping", { maxTokens: 16 }),
+      createClaudeTextMessage("ping", { maxTokens: 1024 }),
     ).rejects.toBeInstanceOf(AnthropicWifError);
     const logged = JSON.stringify(errorSpy.mock.calls);
     expect(logged).not.toContain("vercel-oidc-subject-token");
