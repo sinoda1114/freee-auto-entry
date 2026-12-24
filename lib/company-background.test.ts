@@ -30,7 +30,7 @@ describe("companyBackgroundTone", () => {
 });
 
 describe("companyBackgroundToneForSession", () => {
-  it("keeps Shinoda gray while the session is authenticated", () => {
+  it("keeps Shinoda tone while the session is authenticated", () => {
     expect(
       companyBackgroundToneForSession({
         accessToken: "token",

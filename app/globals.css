@@ -47,11 +47,11 @@
   --color-freee-billing-soft: color-mix(in srgb, #0f766e 35%, transparent);
 }
 
-/* 篠田 ITサービス: ダークのまま、ワールスフォースより少し明るいグレー */
+/* 篠田 ITサービス: ダークのまま深い緑。ワールスフォースの紺黒と色相で区別する */
 .dark[data-company-bg="shinoda"] {
-  --freee-bg: #252c36;
-  --freee-surface: #2c3440;
-  --freee-border: #445066;
+  --freee-bg: #143024;
+  --freee-surface: #1c3a2c;
+  --freee-border: #3a6b52;
   --background: var(--freee-bg);
 }
 
