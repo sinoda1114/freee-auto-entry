@@ -1,7 +1,8 @@
 "use client";
 
-import { Button, Select, SelectItem, Tooltip } from "@heroui/react";
+import { Button, Select, SelectItem, Spinner, Tooltip } from "@heroui/react";
 import { useEffect, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { companyBackgroundTone } from "@/lib/company-background";
 import { switchCompanyAction } from "./company-actions";
 
@@ -120,14 +121,23 @@ export function CompanySwitcher({
           </SelectItem>
         ))}
       </Select>
-      {isSwitching ? (
-        <span
-          className="text-[10px] text-[var(--freee-text-muted)]"
-          aria-hidden="true"
-        >
-          切替中
-        </span>
-      ) : null}
+      {isSwitching
+        ? createPortal(
+            <div
+              className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center"
+              aria-hidden="true"
+              data-company-switch-overlay=""
+            >
+              <div className="flex items-center gap-2 rounded-lg border border-[var(--freee-border)] bg-[var(--freee-surface)]/95 px-3 py-2 shadow-sm">
+                <Spinner size="sm" color="primary" />
+                <span className="text-sm text-[var(--freee-text)]">
+                  事業所を切り替えています
+                </span>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
       <Tooltip content="別の事業所を追加" size="sm">
         <Button
           as="a"

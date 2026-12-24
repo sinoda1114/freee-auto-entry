@@ -53,6 +53,7 @@ describe("CompanySwitcher", () => {
     expect(document.documentElement.dataset.companyBg).toBe("shinoda");
     expect(document.documentElement.dataset.companySwitching).toBe("true");
     expect(document.getElementById("main-content")).toHaveAttribute("inert");
+    expect(screen.getByText("事業所を切り替えています")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent(
       "篠田 ITサービスに切り替えています",
     );
@@ -69,6 +70,7 @@ describe("CompanySwitcher", () => {
     expect(document.documentElement.dataset.companySwitching).toBeUndefined();
     expect(document.documentElement.dataset.companyBg).toBe("shinoda");
     expect(document.getElementById("main-content")).not.toHaveAttribute("inert");
+    expect(screen.queryByText("事業所を切り替えています")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent(
       "篠田 ITサービスに切り替えました",
     );
@@ -90,6 +92,7 @@ describe("CompanySwitcher", () => {
     );
     expect(document.documentElement.dataset.companyBg).toBe("default");
     expect(document.documentElement.dataset.companySwitching).toBeUndefined();
+    expect(screen.queryByText("事業所を切り替えています")).toBeNull();
   });
 
   it("restores the active company when the switch request throws", async () => {
@@ -105,5 +108,6 @@ describe("CompanySwitcher", () => {
     );
     expect(document.documentElement.dataset.companyBg).toBe("default");
     expect(document.documentElement.dataset.companySwitching).toBeUndefined();
+    expect(screen.queryByText("事業所を切り替えています")).toBeNull();
   });
 });
