@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  companyBackgroundTone,
-  companyBackgroundToneForSession,
-} from "./company-background";
+import { companyBackgroundTone } from "./company-background";
+import { companyBackgroundToneForSession } from "./company-background-session";
 
 describe("companyBackgroundTone", () => {
   it("keeps Waalsforce on the default background tone", () => {

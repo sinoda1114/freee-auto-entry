@@ -3,6 +3,24 @@
 @source "../node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@property --freee-bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f5f7fa;
+}
+
+@property --freee-surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+@property --freee-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e2e6eb;
+}
+
 :root {
   color-scheme: light;
   --freee-blue: #2864f0;
@@ -47,12 +65,19 @@
   --color-freee-billing-soft: color-mix(in srgb, #0f766e 35%, transparent);
 }
 
-/* 篠田 ITサービス: ダークのまま深い緑。ワールスフォースの紺黒と色相で区別する */
+/* 篠田 ITサービス: ダークのまま暗い琥珀。ワールスフォースの紺黒と色相で区別する */
 .dark[data-company-bg="shinoda"] {
-  --freee-bg: #143024;
-  --freee-surface: #1c3a2c;
-  --freee-border: #3a6b52;
+  --freee-bg: #1c1810;
+  --freee-surface: #2a2418;
+  --freee-border: #5c5030;
   --background: var(--freee-bg);
+}
+
+html {
+  transition:
+    --freee-bg 0.45s ease,
+    --freee-surface 0.45s ease,
+    --freee-border 0.45s ease;
 }
 
 @theme inline {
@@ -83,7 +108,21 @@ body {
   font-size: 0.875rem;
   line-height: 1.5;
   min-height: 100vh;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: color 0.2s ease;
+}
+
+html[data-company-switching="true"] #main-content {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  html[data-company-switching="true"] #main-content {
+    transition: none;
+  }
 }
 
 @layer components {

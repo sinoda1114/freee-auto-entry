@@ -142,7 +142,7 @@ export function AiConsultationWidget({
       };
 
   return (
-    <>
+    <div data-ai-consultation="">
       {open ? (
         <div
           data-testid="ai-consultation-shell"
@@ -202,6 +202,6 @@ export function AiConsultationWidget({
       >
         {open ? "閉じる" : "AIに相談"}
       </button>
-    </>
+    </div>
   );
 }

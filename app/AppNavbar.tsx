@@ -46,6 +46,7 @@ export function AppNavbar({
           href="/"
           className="text-sm font-bold tracking-tight text-[var(--freee-text)]"
           aria-label={APP_NAME}
+          data-header-brand=""
         >
           <span>マイ経理</span>
           <span className="ml-1 font-normal text-[var(--freee-text-muted)]">
@@ -56,7 +57,11 @@ export function AppNavbar({
       </NavbarBrand>
 
       {authenticated ? (
-        <NavbarContent className="hidden gap-0.5 md:flex" justify="center">
+        <NavbarContent
+          className="hidden gap-0.5 md:flex"
+          justify="center"
+          data-header-nav=""
+        >
           <HeaderNav canRegisterExpense={canRegisterExpense} />
         </NavbarContent>
       ) : null}
