@@ -59,6 +59,7 @@ export function ThemeToggle() {
       isIconOnly
       variant="light"
       size="sm"
+      data-theme-toggle=""
       aria-label={isDark ? "ライトモードに切り替え" : "ダークモードに切り替え"}
       className="size-8 min-w-8 text-[var(--freee-text-muted)]"
       onPress={() => setTheme(isDark ? "light" : "dark")}

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BIZ_UDGothic, JetBrains_Mono } from "next/font/google";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/app-brand";
-import { companyBackgroundToneForSession } from "@/lib/company-background";
+import { companyBackgroundToneForSession } from "@/lib/company-background-session";
 import { getSession } from "@/lib/session";
 import { AppHeader } from "./AppHeader";
 import { HeaderFallback } from "./components/HeaderFallback";

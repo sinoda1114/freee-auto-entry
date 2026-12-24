@@ -1,7 +1,8 @@
 "use client";
 
 import { Button, Select, SelectItem, Tooltip } from "@heroui/react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { companyBackgroundTone } from "@/lib/company-background";
 import { switchCompanyAction } from "./company-actions";
 
 export interface CompanyOption {
@@ -14,17 +15,61 @@ interface CompanySwitcherProps {
   activeCompanyId?: string;
 }
 
+function setSwitchLock(locked: boolean) {
+  for (const selector of [
+    "#main-content",
+    'a[href="#main-content"]',
+    "[data-header-brand]",
+    "[data-header-nav]",
+    "[data-theme-toggle]",
+    "[data-add-company]",
+    "[data-ai-consultation]",
+  ]) {
+    document.querySelector(selector)?.toggleAttribute("inert", locked);
+  }
+}
+
 export function CompanySwitcher({
   companies,
   activeCompanyId,
 }: CompanySwitcherProps) {
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   const [pendingCompanyId, setPendingCompanyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const selectedCompanyId = pendingCompanyId ?? activeCompanyId ?? "";
+  const [statusMessage, setStatusMessage] = useState("");
+  const pendingIsCurrent =
+    pendingCompanyId !== null && pendingCompanyId !== activeCompanyId;
+  const shownCompanyId = pendingIsCurrent
+    ? pendingCompanyId
+    : (activeCompanyId ?? "");
+  const isSwitching = pendingIsCurrent;
+
+  useEffect(() => {
+    document.documentElement.dataset.companyBg =
+      companyBackgroundTone(shownCompanyId);
+  }, [shownCompanyId, activeCompanyId]);
+
+  useEffect(() => {
+    if (isSwitching) {
+      document.documentElement.dataset.companySwitching = "true";
+    } else {
+      delete document.documentElement.dataset.companySwitching;
+    }
+    setSwitchLock(isSwitching);
+  }, [isSwitching]);
+
+  useEffect(() => {
+    return () => {
+      delete document.documentElement.dataset.companySwitching;
+      setSwitchLock(false);
+    };
+  }, []);
 
   return (
-    <div className="relative flex items-center gap-1">
+    <div
+      className="relative flex items-center gap-1"
+      aria-busy={isSwitching}
+    >
       <Select
         aria-label="事業所を切り替え"
         size="sm"
@@ -36,28 +81,34 @@ export function CompanySwitcher({
           value: "truncate text-xs text-[var(--freee-text)]",
           selectorIcon: "text-[var(--freee-text-muted)]",
         }}
-        selectedKeys={selectedCompanyId ? [selectedCompanyId] : []}
-        isDisabled={isPending || companies.length <= 1}
+        selectedKeys={shownCompanyId ? [shownCompanyId] : []}
+        isDisabled={isSwitching || companies.length <= 1}
         onSelectionChange={(keys) => {
           const companyId = Array.from(keys)[0]?.toString();
-          if (!companyId || companyId === selectedCompanyId) {
+          if (!companyId || companyId === shownCompanyId) {
             return;
           }
+          const nextCompanyName =
+            companies.find((company) => company.companyId === companyId)
+              ?.companyName ?? "選択した事業所";
           setPendingCompanyId(companyId);
           setError(null);
+          setStatusMessage(`${nextCompanyName}に切り替えています`);
           startTransition(async () => {
             try {
               const result = await switchCompanyAction(companyId);
               if (result.status !== "switched") {
                 setPendingCompanyId(null);
+                setStatusMessage("");
                 setError(
                   "事業所を切り替えられませんでした。再連携してください。",
                 );
-              } else {
-                setPendingCompanyId(null);
+                return;
               }
+              setStatusMessage(`${nextCompanyName}に切り替えました`);
             } catch {
               setPendingCompanyId(null);
+              setStatusMessage("");
               setError("事業所を切り替えられませんでした。再試行してください。");
             }
           });
@@ -69,6 +120,14 @@ export function CompanySwitcher({
           </SelectItem>
         ))}
       </Select>
+      {isSwitching ? (
+        <span
+          className="text-[10px] text-[var(--freee-text-muted)]"
+          aria-hidden="true"
+        >
+          切替中
+        </span>
+      ) : null}
       <Tooltip content="別の事業所を追加" size="sm">
         <Button
           as="a"
@@ -77,11 +136,15 @@ export function CompanySwitcher({
           size="sm"
           variant="light"
           aria-label="別の事業所を追加"
+          data-add-company=""
           className="size-8 min-w-8 text-base text-[var(--freee-text-muted)]"
         >
           +
         </Button>
       </Tooltip>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {statusMessage}
+      </p>
       {error ? (
         <p
           role="alert"
