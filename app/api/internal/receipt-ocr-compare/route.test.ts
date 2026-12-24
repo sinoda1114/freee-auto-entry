@@ -12,6 +12,7 @@ describe("POST /api/internal/receipt-ocr-compare", () => {
   });
 
   it("returns 404 when the check token is not configured", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("CLAUDE_WIF_CHECK_TOKEN", "");
     const { POST } = await import("./route");
     const response = await POST(
@@ -23,6 +24,7 @@ describe("POST /api/internal/receipt-ocr-compare", () => {
   });
 
   it("returns 401 when the bearer token does not match", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("CLAUDE_WIF_CHECK_TOKEN", "check-token");
     const { POST } = await import("./route");
     const response = await POST(
@@ -47,7 +49,20 @@ describe("POST /api/internal/receipt-ocr-compare", () => {
     expect(response.status).toBe(404);
   });
 
+  it("returns 404 when VERCEL_ENV is unset even when the check token is set", async () => {
+    vi.stubEnv("CLAUDE_WIF_CHECK_TOKEN", "check-token");
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request("http://localhost/api/internal/receipt-ocr-compare", {
+        method: "POST",
+        headers: { authorization: "Bearer check-token" },
+      }),
+    );
+    expect(response.status).toBe(404);
+  });
+
   it("returns Gemini and production OCR results for the same image", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("CLAUDE_WIF_CHECK_TOKEN", "check-token");
     const { extractReceiptOcr, extractGeminiReceiptOcr } = await import(
       "@/lib/ai/receipt-ocr"

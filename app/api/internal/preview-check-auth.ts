@@ -10,7 +10,7 @@ function tokensMatch(actual: string, expected: string): boolean {
 export function previewCheckUnauthorized(
   request: Request,
 ): Response | null {
-  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "preview") {
+  if (process.env.VERCEL_ENV !== "preview") {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
 
