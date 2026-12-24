@@ -127,12 +127,7 @@ export function validateOcrResult(
       ? raw.issueDate
       : null;
 
-  const amount =
-    typeof raw.amount === "number" &&
-    Number.isInteger(raw.amount) &&
-    raw.amount > 0
-      ? raw.amount
-      : null;
+  const amount = parseOcrAmount(raw.amount);
 
   const description =
     typeof raw.description === "string" && raw.description.trim().length > 0
@@ -164,6 +159,27 @@ export function validateOcrResult(
   }
 
   return { issueDate, amount, description, accountItemName, taxName };
+}
+
+/** 円の正の整数として読める金額だけを返す。小数点以下の非ゼロや負数は捨てる。 */
+function parseOcrAmount(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw > 0 ? raw : null;
+  }
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || /[-−]/.test(trimmed)) {
+    return null;
+  }
+  const cleaned = trimmed.replace(/[¥￥円,\s　]/g, "");
+  const match = cleaned.match(/^(\d+)(?:\.0+)?$/);
+  if (!match) {
+    return null;
+  }
+  const amount = Number.parseInt(match[1] ?? "", 10);
+  return Number.isInteger(amount) && amount > 0 ? amount : null;
 }
 
 function e2eOcrResult(
@@ -230,10 +246,5 @@ export async function extractReceiptOcr(
     mimeType,
     { maxTokens: OCR_MAX_OUTPUT_TOKENS },
   );
-  const amount =
-    typeof raw.amount === "string"
-      ? Number.parseInt(raw.amount.replace(/[^\d]/g, ""), 10)
-      : raw.amount;
-
-  return validateOcrResult({ ...raw, amount }, accountItems, taxCodes);
+  return validateOcrResult(raw, accountItems, taxCodes);
 }

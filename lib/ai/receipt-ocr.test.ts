@@ -53,6 +53,38 @@ describe("resolveMasterName", () => {
   });
 });
 
+describe("validateOcrResult の金額", () => {
+  it("桁区切りと末尾のゼロ小数を円の整数にする", () => {
+    expect(
+      validateOcrResult({ amount: "2,480" }, accountItems, taxCodes).amount,
+    ).toBe(2480);
+    expect(
+      validateOcrResult({ amount: "2,480.00" }, accountItems, taxCodes).amount,
+    ).toBe(2480);
+    expect(
+      validateOcrResult({ amount: "¥2,480円" }, accountItems, taxCodes).amount,
+    ).toBe(2480);
+    expect(
+      validateOcrResult({ amount: "1100" }, accountItems, taxCodes).amount,
+    ).toBe(1100);
+    expect(
+      validateOcrResult({ amount: 2480 }, accountItems, taxCodes).amount,
+    ).toBe(2480);
+  });
+
+  it("負数と小数の金額は捨てる", () => {
+    expect(
+      validateOcrResult({ amount: "-2,480" }, accountItems, taxCodes).amount,
+    ).toBeNull();
+    expect(
+      validateOcrResult({ amount: "2,480.50" }, accountItems, taxCodes).amount,
+    ).toBeNull();
+    expect(
+      validateOcrResult({ amount: 2480.5 }, accountItems, taxCodes).amount,
+    ).toBeNull();
+  });
+});
+
 describe("validateOcrResult", () => {
   it("有効なフィールドをすべて返す", () => {
     const result = validateOcrResult(
@@ -247,7 +279,7 @@ describe("validateOcrResult", () => {
     const result = validateOcrResult(
       {
         issueDate: 20260701,
-        amount: "1100",
+        amount: "1100.5",
         description: 123,
         accountItemName: true,
         taxName: false,
@@ -415,6 +447,48 @@ describe("extractReceiptOcr", () => {
       taxCodes,
     );
     expect(result.amount).toBe(2480);
+    vi.unstubAllEnvs();
+  });
+
+  it("小数点付きの金額文字列でも桁を崩さない", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const { createClaudeJsonWithImage } = await import("./claude");
+    vi.mocked(createClaudeJsonWithImage).mockResolvedValue({
+      issueDate: "2026-12-01",
+      amount: "2,480.00",
+      description: "タクシー利用",
+      accountItemName: "旅費交通費",
+      taxName: "課対仕入10%",
+    });
+
+    const result = await extractReceiptOcr(
+      "base64data",
+      "image/png",
+      accountItems,
+      taxCodes,
+    );
+    expect(result.amount).toBe(2480);
+    vi.unstubAllEnvs();
+  });
+
+  it("負の金額は空欄にする", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const { createClaudeJsonWithImage } = await import("./claude");
+    vi.mocked(createClaudeJsonWithImage).mockResolvedValue({
+      issueDate: "2026-12-01",
+      amount: "-2,480",
+      description: "タクシー利用",
+      accountItemName: "旅費交通費",
+      taxName: "課対仕入10%",
+    });
+
+    const result = await extractReceiptOcr(
+      "base64data",
+      "image/png",
+      accountItems,
+      taxCodes,
+    );
+    expect(result.amount).toBeNull();
     vi.unstubAllEnvs();
   });
 
