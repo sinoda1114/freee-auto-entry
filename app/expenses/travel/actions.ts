@@ -25,6 +25,14 @@ import {
 import { findUnregisteredTransfers } from "@/lib/travel/match";
 
 const ACCOUNT_ITEM_NAME = "旅費交通費";
+/** 出発前に振り込むこともあるので、振込も登録済みの取引も、最初の出発日より前から探す。 */
+const LOOKBACK_DAYS = 60;
+
+function searchStart(items: TravelHandoff["items"]): string {
+  const start = new Date(items.map((item) => item.startOn).toSorted()[0]!);
+  start.setUTCDate(start.getUTCDate() - LOOKBACK_DAYS);
+  return start.toISOString().slice(0, 10);
+}
 
 export interface TravelTransfer {
   id: number;
@@ -57,7 +65,7 @@ interface Plan {
 
 async function planFor(auth: FreeeAuth, handoff: TravelHandoff): Promise<Plan> {
   const range = {
-    startDate: handoff.items.map((item) => item.startOn).toSorted()[0]!,
+    startDate: searchStart(handoff.items),
     endDate: formatTokyoDate(),
   };
   const [accountItems, taxCodes, transactions, registeredDealId] = await Promise.all([

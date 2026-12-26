@@ -41,7 +41,11 @@ function fakeFreee(
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     const path = url.pathname.replace("/api/1", "");
-    const page = (rows: unknown[]) => {
+    const page = (all: Array<Record<string, unknown>>) => {
+      const start =
+        url.searchParams.get("start_date") ??
+        url.searchParams.get("start_issue_date")!;
+      const rows = all.filter((row) => String(row.date) >= start);
       const offset = Number(url.searchParams.get("offset"));
       return rows.slice(offset, offset + Number(url.searchParams.get("limit")));
     };
@@ -49,11 +53,11 @@ function fakeFreee(
     if (createDeal) {
       const body = JSON.parse(String(init?.body)) as { ref: string };
       created.push({ transactionId: Number(createDeal[1]), ...body });
-      deals.push({ id: 900, ref_number: body.ref });
-      Object.assign(
-        transactions.find((row) => row.id === Number(createDeal[1]))!,
-        { status: 2, due_amount: 0 },
-      );
+      const source = transactions.find(
+        (row) => row.id === Number(createDeal[1]),
+      )!;
+      deals.push({ id: 900, ref_number: body.ref, date: source.date });
+      Object.assign(source, { status: 2, due_amount: 0 });
       return failAfterCreate
         ? new Response("", { status: 500 })
         : Response.json({ deal_ids: [900] });
@@ -193,4 +197,15 @@ it("海外出張が含まれているときは登録しない", async () => {
     message: expect.stringContaining("海外出張"),
   });
   expect(freee.created).toEqual([]);
+});
+
+it("出発前の振込も見つけ、登録後に開き直しても二重に登録しない", async () => {
+  const freee = fakeFreee([{ ...transfer, date: "2026-06-20" }]);
+  expect(await registerTravelAction(encoded, 11)).toMatchObject({
+    status: "registered",
+  });
+  expect(await loadTravelAction(encoded)).toMatchObject({
+    status: "registered",
+  });
+  expect(freee.created).toHaveLength(1);
 });

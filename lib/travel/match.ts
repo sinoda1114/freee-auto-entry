@@ -12,7 +12,7 @@ export function findUnregisteredTransfers(
       txn.entrySide === "expense" &&
       txn.description.startsWith("振込") &&
       txn.status === WAITING_FOR_DEAL &&
-      Math.abs(txn.amount) === total &&
-      Math.abs(txn.dueAmount) === total,
+      txn.amount === total &&
+      txn.dueAmount === total,
   );
 }
