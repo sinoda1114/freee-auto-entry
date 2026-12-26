@@ -66,7 +66,7 @@ export interface UpdateUserMatcherInput {
   description?: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
@@ -96,7 +96,7 @@ function optionalNumber(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
-function parseWalletTransaction(value: unknown): WalletTransaction {
+export function parseWalletTransaction(value: unknown): WalletTransaction {
   if (
     !isRecord(value) ||
     typeof value.id !== "number" ||
@@ -160,7 +160,7 @@ function parseUserMatcher(value: unknown): UserMatcher {
   };
 }
 
-async function freeeFetch(
+export async function freeeFetch(
   auth: FreeeAuth,
   path: string,
   init: RequestInit = {},

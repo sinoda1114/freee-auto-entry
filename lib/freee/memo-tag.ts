@@ -1,3 +1,4 @@
+import { isE2ETestMode } from "@/lib/e2e/fixtures";
 import type { FreeeAuth } from "./accounting";
 
 const ACCOUNTING_API_BASE = "https://api.freee.co.jp/api/1";
@@ -56,6 +57,7 @@ export async function findAppMemoTagId(auth: FreeeAuth): Promise<number | null> 
 }
 
 export async function getAppMemoTagId(auth: FreeeAuth): Promise<number> {
+  if (isE2ETestMode()) return 1;
   const existing = await findAppMemoTagId(auth);
   if (existing !== null) {
     return existing;

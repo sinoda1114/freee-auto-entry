@@ -104,6 +104,7 @@ export const e2eAccountItems: AccountItem[] = [
   { id: 3, name: "売上高", defaultTaxCode: 129 },
   { id: 4, name: "租税公課", defaultTaxCode: 0 },
   { id: 5, name: "広告宣伝費", defaultTaxCode: 34 },
+  { id: 6, name: "旅費交通費", defaultTaxCode: 136 },
 ];
 
 export const e2eTaxCodes: TaxCode[] = [
@@ -161,3 +162,31 @@ export const e2eInvoiceSummaries: InvoiceSummary[] = [
     reportUrl: "https://invoice.freee.co.jp/download/2002",
   },
 ];
+
+const e2eTravelDeals = new Map<string, number>();
+
+export function e2eTravelTransactions(): WalletTransaction[] {
+  const transfer = {
+    companyId: "11122591",
+    entrySide: "expense",
+    walletableType: "bank_account",
+    walletableId: 10,
+    description: "振込 サンプル タロウ",
+    ruleMatched: false,
+  } as const;
+  return [
+    { id: 201, date: "2026-07-15", amount: 45000 },
+    { id: 202, date: "2026-07-20", amount: 30000 },
+    { id: 203, date: "2026-07-21", amount: 30000 },
+  ].map((row) => ({ ...transfer, ...row, dueAmount: row.amount, status: 1 }));
+}
+
+export function findE2ETravelDeal(ref: string): number | null {
+  return e2eTravelDeals.get(ref) ?? null;
+}
+
+export function createE2ETravelDeal(transactionId: number, ref: string): number {
+  const dealId = 70000 + transactionId;
+  e2eTravelDeals.set(ref, dealId);
+  return dealId;
+}

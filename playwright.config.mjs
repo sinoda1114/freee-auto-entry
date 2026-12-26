@@ -43,6 +43,7 @@ if (process.env.E2E_SKIP_WEBSERVER !== "1") {
       FREEE_CLIENT_SECRET: "e2e-client-secret",
       FREEE_REDIRECT_URI: `${baseURL}/api/auth/callback/freee`,
       TURSO_DATABASE_URL: "file:.freee-e2e.db",
+      TRAVEL_NOTE_ORIGIN: "http://note.test",
     },
   };
 }
