@@ -12,6 +12,7 @@ const saveInvoiceGenerationClaimResultMock = vi.fn();
 const releaseInvoiceGenerationClaimMock = vi.fn();
 const getAppMemoTagIdMock = vi.fn();
 const deleteRecurringInvoiceTemplateMock = vi.fn();
+const listTemplatesMock = vi.fn();
 
 vi.mock("@/lib/freee/session-client", () => ({
   getValidFreeeAuth: () => getValidFreeeAuthMock(),
@@ -25,6 +26,8 @@ vi.mock("@/lib/db/recurring-invoices", () => ({
   setRecurringInvoiceTemplateActive: vi.fn(),
   deleteRecurringInvoiceTemplate: (...args: unknown[]) =>
     deleteRecurringInvoiceTemplateMock(...args),
+  listRecurringInvoiceTemplates: (...args: unknown[]) =>
+    listTemplatesMock(...args),
   getRecurringInvoiceTemplate: (...args: unknown[]) =>
     getTemplateMock(...args),
   claimInvoiceGeneration: (...args: unknown[]) =>
@@ -55,6 +58,7 @@ vi.mock("@/lib/freee/memo-tag", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import {
+  bulkGenerateRecurringInvoicesAction,
   deleteTemplateAction,
   generateRecurringInvoiceAction,
   saveTemplateAction,
@@ -315,5 +319,45 @@ describe("recurring invoice actions", () => {
 
     expect(result.status).toBe("error");
     expect(releaseInvoiceGenerationClaimMock).toHaveBeenCalledOnce();
+  });
+
+  it("still reports invoices already created when a later claim fails", async () => {
+    const template = (id: string) => ({
+      id,
+      companyId: "11122591",
+      name: id,
+      partnerId: 10,
+      active: true,
+      emailTo: "",
+      emailCc: "",
+      sendingMethod: "email",
+      lines: [{ description: "月次保守", quantity: 1, unitPrice: 1, taxRate: 10 }],
+    });
+    releaseInvoiceGenerationClaimMock.mockResolvedValue(undefined);
+    listTemplatesMock.mockResolvedValue([template("first"), template("second")]);
+    claimInvoiceGenerationMock
+      .mockResolvedValueOnce("claim-token")
+      .mockRejectedValueOnce(new Error("database is unavailable"));
+    createInvoiceMock.mockResolvedValue({
+      id: 501,
+      reportUrl: "https://example.com/501",
+    });
+    const formData = new FormData();
+    formData.set("companyId", "11122591");
+    formData.set("targetMonth", "2026-07");
+    formData.set("billingDate", "2026-07-31");
+    formData.set("confirmed", "on");
+    formData.set("templateIds", JSON.stringify(["first", "second"]));
+
+    const result = await bulkGenerateRecurringInvoicesAction(
+      { status: "idle" },
+      formData,
+    );
+
+    expect(createInvoiceMock).toHaveBeenCalledOnce();
+    expect(result.results).toMatchObject([
+      { templateId: "first", status: "success", invoiceId: 501 },
+      { templateId: "second", status: "error" },
+    ]);
   });
 });

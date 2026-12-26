@@ -13,6 +13,12 @@ describe("currentTargetMonth", () => {
   test("month is zero-padded", () => {
     expect(currentTargetMonth(new Date("2026-01-01"))).toBe("2026-01");
   });
+
+  test("uses the Tokyo month on the morning of the 1st", () => {
+    expect(currentTargetMonth(new Date("2026-07-31T15:30:00Z"))).toBe(
+      "2026-08",
+    );
+  });
 });
 
 describe("formatTargetMonth", () => {

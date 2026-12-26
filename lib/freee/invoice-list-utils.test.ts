@@ -47,6 +47,15 @@ describe("billingDateWindowMonthsBack", () => {
       endBillingDate: "2026-07-19",
     });
   });
+
+  it("includes today in Tokyo before 9:00, when UTC is still yesterday", () => {
+    expect(
+      billingDateWindowMonthsBack(1, new Date("2026-07-31T15:30:00Z")),
+    ).toEqual({
+      startBillingDate: "2026-07-01",
+      endBillingDate: "2026-08-01",
+    });
+  });
 });
 
 describe("paginateInvoices", () => {

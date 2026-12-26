@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/db/recurring-invoices", () => ({
+  hasInvoiceGeneration: vi.fn().mockResolvedValue(false),
+  recordInvoiceGeneration: vi.fn(),
+  listRecurringInvoiceTemplates: vi.fn().mockResolvedValue([
+    { id: "t-1", name: "保守", partnerId: 10, subject: "保守", active: true },
+  ]),
+}));
+
 import {
   billingDateInMonth,
   findMatchingInvoice,
+  reconcileRecurringInvoiceHistory,
   subjectsLikelyMatch,
 } from "./reconcile-recurring";
 import type { InvoiceSummary } from "@/lib/freee/invoice";
@@ -55,5 +65,48 @@ describe("findMatchingInvoice", () => {
 
   it("rejects wrong month", () => {
     expect(billingDateInMonth("2026-07-19", "2026-06")).toBe(false);
+  });
+});
+
+describe("reconcileRecurringInvoiceHistory", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not mark a month as created from a canceled invoice", async () => {
+    const canceled = {
+      id: 1,
+      company_id: 1,
+      invoice_number: "N-1",
+      subject: "保守",
+      billing_date: "2026-07-31",
+      sending_status: "unsent",
+      payment_status: "unsettled",
+      deal_status: "unregistered",
+      total_amount: 1000,
+      partner_id: 10,
+      partner_name: "取引先",
+      report_url: "https://example.com/1",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () => ({
+          invoices:
+            new URL(url).searchParams.get("cancel_status") === "uncanceled"
+              ? []
+              : [canceled],
+        }),
+      })),
+    );
+
+    const result = await reconcileRecurringInvoiceHistory({
+      auth: { accessToken: "token", companyId: "1" },
+      db: { execute: vi.fn() },
+      targetMonths: ["2026-07"],
+    });
+
+    expect(result).toMatchObject({ linked: 0, unmatched: 1 });
   });
 });

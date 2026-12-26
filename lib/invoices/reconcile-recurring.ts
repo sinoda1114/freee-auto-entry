@@ -94,6 +94,8 @@ async function fetchInvoicesForPartners(
         partnerIds: batch,
         startBillingDate,
         endBillingDate,
+        // 取り消した請求書を紐づけると、その月が作成済みになり作り直せなくなる
+        cancelStatus: "uncanceled",
       });
       collected.push(...page.invoices);
       if (page.fetchedCount < 100) {

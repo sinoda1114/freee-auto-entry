@@ -15,6 +15,7 @@ import {
   saveInvoiceGenerationClaimResult,
   setRecurringInvoiceTemplateActive,
   updateRecurringInvoiceTemplate,
+  type InvoiceGenerationResult,
   type InvoiceSendingMethod,
   type InvoiceTemplateLine,
 } from "@/lib/db/recurring-invoices";
@@ -637,11 +638,27 @@ export async function bulkGenerateRecurringInvoicesAction(
       targetMonth,
     };
 
-    const claimToken = await claimInvoiceGeneration(db, generationKey);
+    let claimToken: string | null;
+    let existingResult: InvoiceGenerationResult | null = null;
+    try {
+      claimToken = await claimInvoiceGeneration(db, generationKey);
+      if (!claimToken) {
+        existingResult =
+          (await getInvoiceGenerationClaimResult(db, generationKey)) ??
+          (await getRecordedInvoiceGeneration(db, generationKey));
+      }
+    } catch {
+      // ここで投げると、このループで作成済みの請求書の結果まで画面に出なくなる
+      results.push({
+        templateId,
+        templateName: template.name,
+        status: "error",
+        message:
+          "作成状況を確認できなかったため、作成しませんでした。時間をおいて再度お試しください。",
+      });
+      continue;
+    }
     if (!claimToken) {
-      const existingResult =
-        (await getInvoiceGenerationClaimResult(db, generationKey)) ??
-        (await getRecordedInvoiceGeneration(db, generationKey));
       results.push({
         templateId,
         templateName: template.name,
