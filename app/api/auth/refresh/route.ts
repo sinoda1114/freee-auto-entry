@@ -1,15 +1,9 @@
 import { NextResponse } from "next/server";
+import { buildLoginHref, sanitizeReturnTo } from "@/lib/auth/return-to";
 import { getSession } from "@/lib/session";
 import { isCompanyAllowed } from "@/lib/freee/company-allowlist";
 import { getFreeeOAuthConfig } from "@/lib/freee/config";
 import { refreshAccessToken } from "@/lib/freee/oauth";
-
-function safeReturnTo(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return "/";
-  }
-  return value;
-}
 
 function isTokenExpired(expiresAt?: number): boolean {
   return !expiresAt || expiresAt <= Date.now();
@@ -21,12 +15,13 @@ function isTokenExpired(expiresAt?: number): boolean {
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const returnTo = safeReturnTo(url.searchParams.get("returnTo"));
+  const returnTo = sanitizeReturnTo(url.searchParams.get("returnTo")) ?? "/";
   const redirectUrl = new URL(returnTo, url.origin);
+  const loginUrl = new URL(buildLoginHref(returnTo), url.origin);
 
   const session = await getSession();
   if (!session.accessToken || !session.companyId || !session.refreshToken) {
-    return NextResponse.redirect(new URL("/api/auth/login", url.origin));
+    return NextResponse.redirect(loginUrl);
   }
 
   if (!isCompanyAllowed(session.companyId)) {
@@ -39,7 +34,7 @@ export async function GET(request: Request) {
 
   const config = getFreeeOAuthConfig();
   if (!config) {
-    return NextResponse.redirect(new URL("/api/auth/login", url.origin));
+    return NextResponse.redirect(loginUrl);
   }
 
   try {
@@ -70,6 +65,6 @@ export async function GET(request: Request) {
     await session.save();
     return NextResponse.redirect(redirectUrl);
   } catch {
-    return NextResponse.redirect(new URL("/api/auth/login", url.origin));
+    return NextResponse.redirect(loginUrl);
   }
 }

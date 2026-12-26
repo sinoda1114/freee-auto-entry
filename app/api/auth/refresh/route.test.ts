@@ -75,3 +75,50 @@ describe("token refresh route company allowlist", () => {
     expect(session.save).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("token refresh route return destination", () => {
+  function sessionExpiringAt(expiresAt: number) {
+    return { ...expiredSessionFor("999"), expiresAt };
+  }
+
+  async function locationFor(returnTo: string): Promise<string | null> {
+    const response = await GET(
+      new Request(
+        `https://example.test/api/auth/refresh?returnTo=${encodeURIComponent(returnTo)}`,
+      ),
+    );
+    return response.headers.get("location");
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("FREEE_ALLOWED_COMPANY_IDS", "999");
+    getSessionMock.mockResolvedValue(sessionExpiringAt(Date.now() + 60_000));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
+  });
+
+  it.each(["/\\evil.example", "/\t/evil.example", "//evil.example"])(
+    "never redirects a signed-in user to another site: %j",
+    async (returnTo) => {
+      expect(await locationFor(returnTo)).toBe("https://example.test/");
+    },
+  );
+
+  it("returns to the requested page with its query", async () => {
+    expect(await locationFor("/expenses/suica?p=abc")).toBe(
+      "https://example.test/expenses/suica?p=abc",
+    );
+  });
+
+  it("keeps the requested page through re-login when the refresh fails", async () => {
+    getSessionMock.mockResolvedValue(sessionExpiringAt(Date.now() - 1));
+    refreshAccessTokenMock.mockRejectedValue(new Error("invalid_grant"));
+
+    expect(await locationFor("/expenses/suica?p=abc")).toBe(
+      "https://example.test/api/auth/login?returnTo=%2Fexpenses%2Fsuica%3Fp%3Dabc",
+    );
+  });
+});
