@@ -32,7 +32,14 @@ export async function GET(request: NextRequest) {
   session.oauthReturnTo =
     sanitizeReturnTo(request.nextUrl.searchParams.get("returnTo")) ??
     resumedReturnTo;
-  await session.save();
+  try {
+    await session.save();
+  } catch (error) {
+    if (session.oauthReturnTo === undefined) throw error;
+    // Suica の明細入り URL などは Cookie の上限を超える。戻り先をあきらめてログインを通す。
+    session.oauthReturnTo = undefined;
+    await session.save();
+  }
 
   const url = buildAuthorizeUrl({
     clientId: config.clientId,
