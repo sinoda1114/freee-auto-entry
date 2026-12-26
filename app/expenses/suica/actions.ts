@@ -108,6 +108,13 @@ export async function createSuicaExpensesAction(
     };
   }
 
+  if (String(formData.get("companyId") ?? "") !== auth.companyId) {
+    return {
+      status: "error",
+      message: "事業所が切り替わりました。画面を更新してください。",
+    };
+  }
+
   const encodedItems = String(formData.get("encodedItems") ?? "");
   const accountItemId = Number(formData.get("accountItemId"));
   const taxCode = Number(formData.get("taxCode"));
@@ -129,15 +136,11 @@ export async function createSuicaExpensesAction(
     return { status: "error", message };
   }
 
-  const indexes = selectedRaw
+  const selected = selectedRaw
     .split(",")
-    .map((s) => Number(s.trim()))
-    .filter((n) => Number.isInteger(n) && n >= 0 && n < items.length);
+    .map((index) => (/^\d+$/.test(index) ? items[Number(index)] : undefined));
 
-  const selected =
-    indexes.length > 0 ? indexes.map((i) => items[i]!).filter(Boolean) : items;
-
-  if (selected.length === 0) {
+  if (!selected.every((item) => item !== undefined)) {
     return { status: "error", message: "登録する明細を選択してください。" };
   }
 

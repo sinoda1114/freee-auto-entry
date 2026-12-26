@@ -19,6 +19,7 @@ import {
   type SuicaTransitItem,
 } from "@/lib/suica/history";
 import { ExpenseBlockedView } from "../new/ExpensePageView";
+import { resolveSuicaDefaultTax } from "./default-tax";
 import { SuicaExpenseView } from "./SuicaExpenseView";
 
 function parseItems(encoded: string | undefined): {
@@ -85,7 +86,7 @@ export default async function SuicaExpensePage({
   );
   const defaultTaxCode =
     defaultAccount != null
-      ? (taxCodes.find((t) => t.code === defaultAccount.defaultTaxCode)?.code ??
+      ? (resolveSuicaDefaultTax(defaultAccount, taxCodes, dateRange)?.code ??
         null)
       : null;
 
@@ -112,6 +113,7 @@ export default async function SuicaExpensePage({
         taxCodes={taxCodes}
         defaultAccountItemId={defaultAccountItemId}
         defaultTaxCode={defaultTaxCode}
+        companyId={auth.companyId}
         dateRange={dateRange}
         settleWithOfficerFunds={usesOfficerFundsSettlement(
           companyDetail.orgCode,

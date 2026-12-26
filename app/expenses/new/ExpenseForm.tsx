@@ -38,13 +38,10 @@ import {
   resolveAccountItemsByIds,
   toggleFavoriteAccountItemId,
 } from "@/lib/expenses/account-item-prefs";
+import { formatTokyoDate } from "@/lib/date";
 import type { RecentExpenseRow } from "@/lib/expenses/recent-expense-list";
 
 const initialState: ExpenseFormState = { status: "idle" };
-
-function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 const fieldClassName =
   "rounded border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900";
@@ -66,7 +63,7 @@ export function ExpenseForm({
   const [isPending, startSubmitTransition] = useTransition();
   const [isOcrPending, startOcrTransition] = useTransition();
 
-  const [issueDate, setIssueDate] = useState(todayIsoDate());
+  const [issueDate, setIssueDate] = useState(() => formatTokyoDate());
   const [accountItemId, setAccountItemId] = useState("");
   const issueDateRef = useRef(issueDate);
   const accountItemIdRef = useRef(accountItemId);
@@ -122,7 +119,7 @@ export function ExpenseForm({
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
-    setIssueDate(todayIsoDate());
+    setIssueDate(formatTokyoDate());
     setAccountItemId("");
     setAccountInputValue("");
     setTaxCode("");
@@ -251,28 +248,33 @@ export function ExpenseForm({
     setOcrFilledLabels(filled);
   }
 
-  function runOcr(file: File) {
+  function runOcr(file: File, storedReceiptId: number | null = null) {
     const requestId = ++ocrRequestIdRef.current;
     setOcrError(null);
     setOcrDone(false);
     setOcrFilledLabels([]);
-    setReceiptId(null);
+    setReceiptId(storedReceiptId);
 
     startOcrTransition(async () => {
       try {
         const uploadFile = await prepareReceiptFileForUpload(file);
         const fd = new FormData();
         fd.append("file", uploadFile);
+        fd.append("companyId", companyId);
+        if (storedReceiptId !== null) {
+          fd.append("receiptId", String(storedReceiptId));
+        }
         const result = await ocrReceiptAction(fd);
 
         if (requestId !== ocrRequestIdRef.current) return;
+
+        if (result.receiptId) setReceiptId(result.receiptId);
 
         if (result.status === "error") {
           setOcrError(result.message ?? "OCR読み取りに失敗しました。");
           return;
         }
 
-        if (result.receiptId) setReceiptId(result.receiptId);
         if (result.ocrResult) applyOcrResult(result.ocrResult);
         setOcrDone(true);
       } catch (error) {
@@ -362,7 +364,7 @@ export function ExpenseForm({
       setOcrError("ファイルを選択してください。");
       return;
     }
-    runOcr(file);
+    runOcr(file, receiptId);
   }
 
   function handleSubmit(formData: FormData) {
@@ -370,7 +372,16 @@ export function ExpenseForm({
     const submittedCompanyId = companyId;
     const submittedEpoch = companyEpochRef.current;
     startSubmitTransition(async () => {
-      const result = await createExpenseAction(state, formData);
+      let result: ExpenseFormState;
+      try {
+        result = await createExpenseAction(state, formData);
+      } catch {
+        result = {
+          status: "error",
+          message:
+            "通信が途切れ、登録できたか確認できませんでした。freee の取引一覧で確認してから、もう一度登録してください。",
+        };
+      }
       const sameCompany = companyEpochRef.current === submittedEpoch;
       if (result.status === "duplicate") {
         if (sameCompany) {
@@ -471,6 +482,7 @@ export function ExpenseForm({
       }}
       className="flex flex-col gap-4"
     >
+      <input type="hidden" name="companyId" value={companyId} />
       {lastSuccessDealId ? (
         <div
           ref={successRef}

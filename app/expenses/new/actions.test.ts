@@ -43,6 +43,7 @@ vi.mock("@/lib/ai/receipt-ocr", () => ({
 }));
 
 import { createExpenseAction, ocrReceiptAction } from "./actions";
+import { extractReceiptOcr } from "@/lib/ai/receipt-ocr";
 import { uploadReceipt } from "@/lib/freee/receipts";
 import { CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE } from "@/lib/receipts/receipt-ocr-media";
 
@@ -53,6 +54,7 @@ const accountItems = [
 
 function expenseFormData() {
   const formData = new FormData();
+  formData.set("companyId", "11122591");
   formData.set("issueDate", "2020-01-01");
   formData.set("accountItemId", "10");
   formData.set("taxCode", "136");
@@ -122,7 +124,9 @@ describe("createExpenseAction", () => {
     getCompanyOrgCodeMock.mockResolvedValue(2);
     getAccountItemsMock.mockResolvedValue([accountItems[0]]);
 
-    const result = await createExpenseAction({ status: "idle" }, expenseFormData());
+    const formData = expenseFormData();
+    formData.set("companyId", "11040830");
+    const result = await createExpenseAction({ status: "idle" }, formData);
 
     expect(result).toMatchObject({
       status: "success",
@@ -282,6 +286,24 @@ describe("createExpenseAction", () => {
   });
 });
 
+describe("createExpenseAction company check", () => {
+  it("does not register into another company after a switch in another tab", async () => {
+    vi.clearAllMocks();
+    getValidFreeeAuthMock.mockResolvedValue({
+      accessToken: "token",
+      companyId: "11040830",
+    });
+
+    const result = await createExpenseAction({ status: "idle" }, expenseFormData());
+
+    expect(result).toMatchObject({
+      status: "error",
+      message: expect.stringContaining("事業所が切り替わりました"),
+    });
+    expect(createDealMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("ocrReceiptAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -293,6 +315,7 @@ describe("ocrReceiptAction", () => {
 
   it("rejects HEIC before uploading the receipt to freee", async () => {
     const formData = new FormData();
+    formData.set("companyId", "11122591");
     formData.set(
       "file",
       new File(["heic"], "receipt.heic", { type: "image/heic" }),
@@ -303,6 +326,38 @@ describe("ocrReceiptAction", () => {
     expect(result).toEqual({
       status: "error",
       message: CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE,
+    });
+    expect(uploadReceipt).not.toHaveBeenCalled();
+  });
+
+  it("returns the uploaded receipt when reading fails and does not upload it again on retry", async () => {
+    getAccountItemsMock.mockResolvedValue(accountItems);
+    vi.mocked(uploadReceipt).mockResolvedValue({ id: 42 });
+    vi.mocked(extractReceiptOcr).mockRejectedValue(new Error("読み取り失敗"));
+    const formData = new FormData();
+    formData.set("companyId", "11122591");
+    formData.set("file", new File(["png"], "receipt.png", { type: "image/png" }));
+
+    const failed = await ocrReceiptAction(formData);
+    expect(failed).toMatchObject({ status: "error", receiptId: 42 });
+
+    formData.set("receiptId", String(failed.receiptId));
+    const retried = await ocrReceiptAction(formData);
+
+    expect(retried).toMatchObject({ status: "error", receiptId: 42 });
+    expect(uploadReceipt).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not upload the receipt when the company was switched in another tab", async () => {
+    const formData = new FormData();
+    formData.set("companyId", "11040830");
+    formData.set("file", new File(["png"], "receipt.png", { type: "image/png" }));
+
+    const result = await ocrReceiptAction(formData);
+
+    expect(result).toMatchObject({
+      status: "error",
+      message: "事業所が切り替わりました。画面を更新してください。",
     });
     expect(uploadReceipt).not.toHaveBeenCalled();
   });

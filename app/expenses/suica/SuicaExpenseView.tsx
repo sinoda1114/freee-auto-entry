@@ -23,6 +23,7 @@ import {
   SUICA_EXPENSE_BATCH_LIMIT,
   type SuicaExpenseFormState,
 } from "./constants";
+import { resolveSuicaDefaultTax } from "./default-tax";
 
 const initialState: SuicaExpenseFormState = { status: "idle" };
 
@@ -50,6 +51,7 @@ export function SuicaExpenseView({
   taxCodes,
   defaultAccountItemId,
   defaultTaxCode,
+  companyId,
   dateRange = null,
   settleWithOfficerFunds,
 }: {
@@ -58,6 +60,7 @@ export function SuicaExpenseView({
   taxCodes: TaxCode[];
   defaultAccountItemId: number | null;
   defaultTaxCode: number | null;
+  companyId: string;
   dateRange?: RegistrableDateRange | null;
   settleWithOfficerFunds: boolean;
 }) {
@@ -154,7 +157,7 @@ export function SuicaExpenseView({
     const item = accountItems.find((a) => String(a.id) === value);
     setAccountInputValue(item?.name ?? "");
     if (item) {
-      const matched = taxCodes.find((t) => t.code === item.defaultTaxCode);
+      const matched = resolveSuicaDefaultTax(item, taxCodes, dateRange);
       if (matched) setTaxCode(String(matched.code));
     }
   }
@@ -225,6 +228,7 @@ export function SuicaExpenseView({
           );
 
           const fd = new FormData();
+          fd.set("companyId", companyId);
           fd.set("encodedItems", encodedItems);
           fd.set("accountItemId", accountItemId);
           fd.set("taxCode", taxCode);
