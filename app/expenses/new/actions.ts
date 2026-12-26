@@ -26,6 +26,9 @@ import { getAppMemoTagId } from "@/lib/freee/memo-tag";
 import { uploadReceipt } from "@/lib/freee/receipts";
 import { getValidFreeeAuth } from "@/lib/freee/session-client";
 
+const COMPANY_CHANGED_MESSAGE =
+  "事業所が切り替わりました。画面を更新してください。";
+
 export interface ExpenseFormState {
   status: "idle" | "success" | "error" | "duplicate";
   message?: string;
@@ -45,6 +48,10 @@ export async function ocrReceiptAction(formData: FormData): Promise<OcrActionRes
   const auth = await getValidFreeeAuth();
   if (!auth) {
     return { status: "error", message: "freeeとの連携が切れています。再度ログインしてください。" };
+  }
+
+  if (String(formData.get("companyId") ?? "") !== auth.companyId) {
+    return { status: "error", message: COMPANY_CHANGED_MESSAGE };
   }
 
   const file = formData.get("file");
@@ -111,10 +118,7 @@ export async function createExpenseAction(
   }
 
   if (String(formData.get("companyId") ?? "") !== auth.companyId) {
-    return {
-      status: "error",
-      message: "事業所が切り替わりました。画面を更新してください。",
-    };
+    return { status: "error", message: COMPANY_CHANGED_MESSAGE };
   }
 
   const issueDate = String(formData.get("issueDate") ?? "");

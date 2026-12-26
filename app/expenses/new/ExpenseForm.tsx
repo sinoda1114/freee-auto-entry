@@ -260,6 +260,7 @@ export function ExpenseForm({
         const uploadFile = await prepareReceiptFileForUpload(file);
         const fd = new FormData();
         fd.append("file", uploadFile);
+        fd.append("companyId", companyId);
         if (storedReceiptId !== null) {
           fd.append("receiptId", String(storedReceiptId));
         }

@@ -2,12 +2,7 @@ import Link from "next/link";
 import { AuthGate } from "@/app/components/AuthGate";
 import { PageHeader } from "@/app/components/PageHeader";
 import { PageShell } from "@/app/components/PageShell";
-import { formatTokyoDate } from "@/lib/date";
-import {
-  getAccountItems,
-  getTaxCodes,
-  resolveSelectableTax,
-} from "@/lib/freee/accounting";
+import { getAccountItems, getTaxCodes } from "@/lib/freee/accounting";
 import { usesOfficerFundsSettlement } from "@/lib/expenses/officer-funds";
 import {
   getCompanyDetail,
@@ -24,6 +19,7 @@ import {
   type SuicaTransitItem,
 } from "@/lib/suica/history";
 import { ExpenseBlockedView } from "../new/ExpensePageView";
+import { resolveSuicaDefaultTax } from "./default-tax";
 import { SuicaExpenseView } from "./SuicaExpenseView";
 
 function parseItems(encoded: string | undefined): {
@@ -90,11 +86,8 @@ export default async function SuicaExpensePage({
   );
   const defaultTaxCode =
     defaultAccount != null
-      ? (resolveSelectableTax(
-          defaultAccount.defaultTaxCode,
-          taxCodes,
-          dateRange?.startDate ?? formatTokyoDate(),
-        )?.code ?? null)
+      ? (resolveSuicaDefaultTax(defaultAccount, taxCodes, dateRange)?.code ??
+        null)
       : null;
 
   return (

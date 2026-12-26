@@ -315,6 +315,7 @@ describe("ocrReceiptAction", () => {
 
   it("rejects HEIC before uploading the receipt to freee", async () => {
     const formData = new FormData();
+    formData.set("companyId", "11122591");
     formData.set(
       "file",
       new File(["heic"], "receipt.heic", { type: "image/heic" }),
@@ -334,6 +335,7 @@ describe("ocrReceiptAction", () => {
     vi.mocked(uploadReceipt).mockResolvedValue({ id: 42 });
     vi.mocked(extractReceiptOcr).mockRejectedValue(new Error("読み取り失敗"));
     const formData = new FormData();
+    formData.set("companyId", "11122591");
     formData.set("file", new File(["png"], "receipt.png", { type: "image/png" }));
 
     const failed = await ocrReceiptAction(formData);
@@ -344,5 +346,19 @@ describe("ocrReceiptAction", () => {
 
     expect(retried).toMatchObject({ status: "error", receiptId: 42 });
     expect(uploadReceipt).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not upload the receipt when the company was switched in another tab", async () => {
+    const formData = new FormData();
+    formData.set("companyId", "11040830");
+    formData.set("file", new File(["png"], "receipt.png", { type: "image/png" }));
+
+    const result = await ocrReceiptAction(formData);
+
+    expect(result).toMatchObject({
+      status: "error",
+      message: "事業所が切り替わりました。画面を更新してください。",
+    });
+    expect(uploadReceipt).not.toHaveBeenCalled();
   });
 });

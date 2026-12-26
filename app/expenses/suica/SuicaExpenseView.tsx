@@ -3,12 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Autocomplete, AutocompleteItem, Button, Checkbox } from "@heroui/react";
 import NextLink from "next/link";
-import { formatTokyoDate } from "@/lib/date";
-import {
-  resolveSelectableTax,
-  type AccountItem,
-  type TaxCode,
-} from "@/lib/freee/accounting";
+import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
 import { ProcessingStatus } from "@/app/components/ProcessingStatus";
 import { notifySuccess } from "@/lib/ui/notify";
 import {
@@ -28,6 +23,7 @@ import {
   SUICA_EXPENSE_BATCH_LIMIT,
   type SuicaExpenseFormState,
 } from "./constants";
+import { resolveSuicaDefaultTax } from "./default-tax";
 
 const initialState: SuicaExpenseFormState = { status: "idle" };
 
@@ -161,11 +157,7 @@ export function SuicaExpenseView({
     const item = accountItems.find((a) => String(a.id) === value);
     setAccountInputValue(item?.name ?? "");
     if (item) {
-      const matched = resolveSelectableTax(
-        item.defaultTaxCode,
-        taxCodes,
-        dateRange?.startDate ?? formatTokyoDate(),
-      );
+      const matched = resolveSuicaDefaultTax(item, taxCodes, dateRange);
       if (matched) setTaxCode(String(matched.code));
     }
   }
