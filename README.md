@@ -19,7 +19,7 @@ freee Developers で発行した独自OAuthアプリ(Client ID/Secret)を使い�
 ## 開発
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
