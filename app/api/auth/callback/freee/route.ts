@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCanonicalSiteOrigin } from "@/lib/auth/canonical-site";
+import { sanitizeReturnTo } from "@/lib/auth/return-to";
 import { getFreeeOAuthConfig } from "@/lib/freee/config";
 import { isCompanyAllowed } from "@/lib/freee/company-allowlist";
 import { getCompanies } from "@/lib/freee/company";
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
     // 事業所名の取得に失敗しても認可自体は継続する(フォールバック名を使う)
   }
 
-  const returnTo = session.oauthReturnTo;
+  const destination = sanitizeReturnTo(session.oauthReturnTo) ?? "/";
   session.oauthReturnTo = undefined;
 
   try {
@@ -80,9 +81,5 @@ export async function GET(request: NextRequest) {
     return authErrorRedirect(request, "save_session");
   }
 
-  const destination =
-    returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
-      ? returnTo
-      : "/";
   return NextResponse.redirect(new URL(destination, siteUrl));
 }

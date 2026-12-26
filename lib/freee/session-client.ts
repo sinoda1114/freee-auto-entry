@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { sanitizeReturnTo } from "@/lib/auth/return-to";
 import { getSession } from "@/lib/session";
 import type { FreeeCompanyConnection, SessionData } from "@/lib/session";
 import { isCompanyAllowed } from "./company-allowlist";
@@ -22,10 +23,7 @@ function isCookieMutationForbiddenError(error: unknown): boolean {
 async function redirectToSessionRefresh(): Promise<never> {
   const headerStore = await headers();
   const pathname = headerStore.get("x-pathname");
-  const returnTo =
-    pathname && pathname.startsWith("/") && !pathname.startsWith("//")
-      ? pathname
-      : "/";
+  const returnTo = sanitizeReturnTo(pathname) ?? "/";
   redirect(`/api/auth/refresh?returnTo=${encodeURIComponent(returnTo)}`);
 }
 
@@ -93,11 +91,16 @@ export const getValidFreeeAuth = cache(async (): Promise<FreeeAuth | null> => {
     return null;
   }
 
-  const token = await refreshAccessToken({
-    clientId: config.clientId,
-    clientSecret: config.clientSecret,
-    refreshToken: session.refreshToken,
-  });
+  let token;
+  try {
+    token = await refreshAccessToken({
+      clientId: config.clientId,
+      clientSecret: config.clientSecret,
+      refreshToken: session.refreshToken,
+    });
+  } catch {
+    return null;
+  }
 
   session.accessToken = token.access_token;
   session.refreshToken = token.refresh_token;

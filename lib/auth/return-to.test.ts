@@ -11,7 +11,14 @@ describe("sanitizeReturnTo", () => {
   it("rejects open redirects", () => {
     expect(sanitizeReturnTo("https://evil.example/")).toBeUndefined();
     expect(sanitizeReturnTo("//evil.example")).toBeUndefined();
+    expect(sanitizeReturnTo("//internal.invalid/")).toBeUndefined();
     expect(sanitizeReturnTo("/\\evil")).toBeUndefined();
+  });
+
+  it("rejects paths whose tab or newline is dropped by the URL parser", () => {
+    expect(sanitizeReturnTo("/\t/evil.example")).toBeUndefined();
+    expect(sanitizeReturnTo("/\n/evil.example")).toBeUndefined();
+    expect(sanitizeReturnTo("/\r/evil.example")).toBeUndefined();
   });
 });
 

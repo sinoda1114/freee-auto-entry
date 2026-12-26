@@ -143,6 +143,19 @@ describe("getValidFreeeAuth", () => {
     );
   });
 
+  it("asks for a new login instead of throwing when the refresh is rejected", async () => {
+    getSessionMock.mockResolvedValue({
+      accessToken: "token-1",
+      refreshToken: "refresh-1",
+      companyId: "999",
+      expiresAt: Date.now() - 1,
+      save: vi.fn().mockResolvedValue(undefined),
+    });
+    refreshAccessTokenMock.mockRejectedValue(new Error("invalid_grant"));
+
+    await expect(getValidFreeeAuth()).resolves.toBeNull();
+  });
+
   it("returns null when expired and there is no refresh token", async () => {
     getSessionMock.mockResolvedValue({
       accessToken: "old-token",
