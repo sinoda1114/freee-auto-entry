@@ -291,6 +291,8 @@ export function ExpenseForm({
   function handleFileSelected(file: File | undefined) {
     if (!file) return;
 
+    // 新しい領収書で読めない項目に、前の領収書の値を残さない。
+    if (selectedFileRef.current) resetFormFields();
     selectedFileRef.current = file;
     setSelectedFile(file);
     setPreviewUrl((prev) => {

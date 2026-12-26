@@ -673,3 +673,114 @@ describe("ExpenseForm tax auto select", () => {
     expect(screen.getByText(/税区分が未選択/)).toBeInTheDocument();
   });
 });
+
+describe("ExpenseForm receipt replacement", () => {
+  const firstReceipt = {
+    status: "success",
+    receiptId: 1,
+    ocrResult: {
+      issueDate: "2026-07-01",
+      amount: 1100,
+      description: "領収書A",
+      accountItemName: "消耗品費",
+      taxName: "課対仕入10%",
+    },
+  };
+
+  function pasteReceipt(name: string) {
+    pasteOn(
+      document.body,
+      clipboardWith(new File([name], name, { type: "image/png" })),
+    );
+  }
+
+  function formValues() {
+    const form = document.querySelector("form");
+    return Object.fromEntries(new FormData(form as HTMLFormElement));
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    prepareMock.mockImplementation(async (file: File) => file);
+    localStorage.clear();
+    URL.createObjectURL = vi.fn(() => "blob:receipt-preview");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it("does not keep the previous amount when the new receipt has no readable amount", async () => {
+    ocrReceiptActionMock.mockResolvedValueOnce(firstReceipt).mockResolvedValueOnce({
+      status: "success",
+      receiptId: 2,
+      ocrResult: {
+        issueDate: "2026-07-05",
+        amount: null,
+        description: "領収書B",
+        accountItemName: null,
+        taxName: null,
+      },
+    });
+    renderForm();
+    pasteReceipt("a.png");
+    expect(await screen.findByDisplayValue("1100")).toBeInTheDocument();
+
+    pasteReceipt("b.png");
+    expect(await screen.findByDisplayValue("領収書B")).toBeInTheDocument();
+
+    expect(formValues()).toMatchObject({
+      receiptId: "2",
+      issueDate: "2026-07-05",
+      amount: "",
+      accountItemId: "",
+      taxCode: "",
+    });
+  });
+
+  it("does not keep the previous values when the new receipt fails to read", async () => {
+    ocrReceiptActionMock
+      .mockResolvedValueOnce(firstReceipt)
+      .mockResolvedValueOnce({ status: "error", message: "読み取り失敗" });
+    renderForm();
+    pasteReceipt("a.png");
+    expect(await screen.findByDisplayValue("1100")).toBeInTheDocument();
+
+    pasteReceipt("b.png");
+    expect(await screen.findByText("読み取り失敗")).toBeInTheDocument();
+
+    expect(formValues()).toMatchObject({
+      amount: "",
+      description: "",
+      accountItemId: "",
+      taxCode: "",
+    });
+    expect(screen.getByLabelText("発生日")).not.toHaveValue("2026-07-01");
+  });
+
+  it("keeps typed values for the first receipt and when the same receipt is read again", async () => {
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "success",
+      receiptId: 3,
+      ocrResult: {
+        issueDate: null,
+        amount: null,
+        description: "領収書C",
+        accountItemName: null,
+        taxName: null,
+      },
+    });
+    renderForm();
+    const amount = screen.getByLabelText("金額（円）");
+    fireEvent.change(amount, { target: { value: "700" } });
+
+    pasteReceipt("c.png");
+    expect(await screen.findByDisplayValue("領収書C")).toBeInTheDocument();
+    expect(amount).toHaveValue(700);
+
+    fireEvent.change(amount, { target: { value: "800" } });
+    fireEvent.click(await screen.findByRole("button", { name: "再読み取り" }));
+    await waitFor(() => {
+      expect(ocrReceiptActionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText(/読み取り完了/)).toBeInTheDocument();
+    expect(amount).toHaveValue(800);
+  });
+});
