@@ -11,6 +11,7 @@ describe("sanitizeReturnTo", () => {
   it("rejects open redirects", () => {
     expect(sanitizeReturnTo("https://evil.example/")).toBeUndefined();
     expect(sanitizeReturnTo("//evil.example")).toBeUndefined();
+    expect(sanitizeReturnTo("//internal.invalid/")).toBeUndefined();
     expect(sanitizeReturnTo("/\\evil")).toBeUndefined();
   });
 
