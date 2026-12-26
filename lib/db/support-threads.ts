@@ -48,22 +48,6 @@ export type CreateSupportThreadInput = {
   freeeTargetId?: number | null;
 };
 
-export type UpdateSupportThreadInput = {
-  id: string;
-  companyId: string;
-  subject: string;
-  category: SupportThreadCategory;
-  status: SupportThreadStatus;
-  questionSummary: string;
-  answerSummary: string;
-  background: string;
-  conclusion: string;
-  sourceUrl?: string | null;
-  tags: string[];
-  freeeTargetKind?: ConsultationTargetKind | null;
-  freeeTargetId?: number | null;
-};
-
 export type SupportThreadSearchFilters = {
   query?: string;
   status?: SupportThreadStatus | "all";
@@ -285,71 +269,6 @@ export async function createSupportThread(
   );
   await upsertFts(db, thread);
   return thread;
-}
-
-export async function updateSupportThread(
-  db: Database,
-  input: UpdateSupportThreadInput,
-): Promise<SupportThread> {
-  await ensureDatabaseSchema(db);
-  const existing = await getSupportThread(db, input.companyId, input.id);
-  if (!existing) {
-    throw new Error("問い合わせ履歴が見つかりません。");
-  }
-
-  const updated: SupportThread = {
-    ...existing,
-    subject: input.subject.trim(),
-    category: input.category,
-    status: input.status,
-    questionSummary: input.questionSummary.trim(),
-    answerSummary: input.answerSummary.trim(),
-    background: input.background.trim(),
-    conclusion: input.conclusion.trim(),
-    sourceUrl: input.sourceUrl ?? null,
-    tags: input.tags.map((tag) => tag.trim()).filter(Boolean),
-    freeeTargetKind: input.freeeTargetKind ?? null,
-    freeeTargetId: input.freeeTargetId ?? null,
-    updatedAt: new Date().toISOString(),
-  };
-
-  const result = await db.execute(
-    `UPDATE support_threads SET
-      subject = :subject,
-      category = :category,
-      status = :status,
-      question_summary = :questionSummary,
-      answer_summary = :answerSummary,
-      background = :background,
-      conclusion = :conclusion,
-      source_url = :sourceUrl,
-      tags_json = :tagsJson,
-      freee_target_kind = :freeeTargetKind,
-      freee_target_id = :freeeTargetId,
-      updated_at = :updatedAt
-    WHERE id = :id AND company_id = :companyId`,
-    {
-      id: updated.id,
-      companyId: updated.companyId,
-      subject: updated.subject,
-      category: updated.category,
-      status: updated.status,
-      questionSummary: updated.questionSummary,
-      answerSummary: updated.answerSummary,
-      background: updated.background,
-      conclusion: updated.conclusion,
-      sourceUrl: updated.sourceUrl,
-      tagsJson: JSON.stringify(updated.tags),
-      freeeTargetKind: updated.freeeTargetKind,
-      freeeTargetId: updated.freeeTargetId,
-      updatedAt: updated.updatedAt,
-    },
-  );
-  if (result.rowsAffected !== 1) {
-    throw new Error("問い合わせ履歴を更新できませんでした。");
-  }
-  await upsertFts(db, updated);
-  return updated;
 }
 
 export async function getSupportThread(

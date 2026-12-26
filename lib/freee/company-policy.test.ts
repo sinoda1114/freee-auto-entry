@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  getExpenseCompanyId,
   getExpenseCompanyIds,
   isExpenseCompany,
 } from "./company-policy";
@@ -13,7 +12,6 @@ describe("company-policy", () => {
 
   it("defaults expense companies to Waalsforce and Shinoda IT", () => {
     expect(getExpenseCompanyIds()).toEqual(["11122591", "11040830"]);
-    expect(getExpenseCompanyId()).toBe("11122591");
     expect(isExpenseCompany("11122591")).toBe(true);
     expect(isExpenseCompany("11040830")).toBe(true);
     expect(isExpenseCompany("99999999")).toBe(false);
