@@ -335,46 +335,71 @@ export async function getUserMatcherById(
   return parseUserMatcher(data);
 }
 
+const UPDATABLE_MATCHER_FIELDS = [
+  "act",
+  "active",
+  "condition",
+  "description",
+  "entry_side_str",
+  "priority",
+  "tax_name",
+  "walletable",
+  "card_label",
+  "card_label_id",
+  "transfer_walletable",
+  "min_amount",
+  "max_amount",
+  "deal_description",
+  "qualified_invoice_setting",
+  "suggest_tax_from_walletable_invoice",
+  "account_item_name",
+  "partner_name",
+  "item_name",
+  "section_name",
+  "division_tag_1_name",
+  "division_tag_2_name",
+  "division_tag_3_name",
+  "default_tag_names",
+] as const;
+
+/** freee の PUT は送らなかった任意項目を null で上書きするため、保存済みの値をすべて送り返す。 */
 export async function updateUserMatcher(
   auth: FreeeAuth,
-  matcher: UserMatcher,
+  matcherId: number,
   updates: UpdateUserMatcherInput,
 ): Promise<UserMatcher> {
-  const merged: UserMatcher = {
-    ...matcher,
-    active: updates.active ?? matcher.active,
-    description: updates.description ?? matcher.description,
-    accountItemName: updates.accountItemName ?? matcher.accountItemName,
-    taxName: updates.taxName ?? matcher.taxName,
-  };
-
   if (isE2ETestMode()) {
+    const merged = { ...(await getUserMatcherById(auth, matcherId)), ...updates };
     mutateE2EUserMatcher(merged);
     return merged;
   }
 
   const params = new URLSearchParams({ company_id: auth.companyId });
-  const body: Record<string, unknown> = {
-    act: matcher.act,
-    active: merged.active,
-    condition: matcher.condition,
-    description: merged.description,
-    entry_side_str: matcher.entrySide,
-    priority: matcher.priority,
-    qualified_invoice_setting: "non_qualified",
-    suggest_tax_from_walletable_invoice: false,
-  };
-  if (merged.accountItemName !== undefined) {
-    body.account_item_name = merged.accountItemName;
+  const path = `/user_matchers/${matcherId}?${params}`;
+  const stored = await freeeFetch(auth, path);
+  if (!isRecord(stored)) {
+    throw new Error("freee user matcher response is invalid");
   }
-  if (merged.taxName !== undefined) {
-    body.tax_name = merged.taxName;
+  const body: Record<string, unknown> = {};
+  for (const field of UPDATABLE_MATCHER_FIELDS) {
+    if (field in stored) {
+      body[field] = stored[field];
+    }
   }
-  if (matcher.walletable !== undefined) {
-    body.walletable = matcher.walletable;
+  if (updates.active !== undefined) {
+    body.active = updates.active;
+  }
+  if (updates.description !== undefined) {
+    body.description = updates.description;
+  }
+  if (updates.accountItemName !== undefined) {
+    body.account_item_name = updates.accountItemName;
+  }
+  if (updates.taxName !== undefined) {
+    body.tax_name = updates.taxName;
   }
 
-  const data = await freeeFetch(auth, `/user_matchers/${matcher.id}?${params}`, {
+  const data = await freeeFetch(auth, path, {
     method: "PUT",
     body: JSON.stringify(body),
   });
