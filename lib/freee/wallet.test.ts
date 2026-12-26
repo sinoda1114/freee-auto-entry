@@ -137,42 +137,57 @@ describe("wallet transactions", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toContain("/user_matchers/9");
   });
 
-  it("updates a matcher via PUT and returns the parsed result", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        id: 9,
-        entry_side_str: "expense",
-        description: "Microsoft 365",
-        condition: 3,
-        priority: 1,
-        act: 1,
-        active: false,
-        account_item_name: "通信費",
-        tax_name: "課対仕入10%",
-      }),
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const matcher = {
-      id: 9,
-      entrySide: "expense" as const,
-      description: "Microsoft 365",
-      condition: 3 as const,
+  // freee の PUT は、送らなかった任意項目を null で上書きする。
+  it("keeps every setting the app does not edit when it updates a matcher", async () => {
+    const editable = {
+      entry_side_str: "expense",
+      description: "サンプル通信",
+      condition: 3,
       priority: 1,
       act: 1,
-      accountItemName: "通信費",
-      taxName: "課対仕入10%",
       active: true,
+      account_item_name: "通信費",
+      tax_name: "課対仕入10%",
+      walletable: "サンプルカード",
+      card_label: "ラベルA",
+      card_label_id: 5,
+      transfer_walletable: null,
+      min_amount: 1000,
+      max_amount: 5000,
+      deal_description: "定額",
+      qualified_invoice_setting: "qualified",
+      suggest_tax_from_walletable_invoice: true,
+      partner_name: "サンプル取引先",
+      item_name: "品目A",
+      section_name: "部門A",
+      division_tag_1_name: null,
+      division_tag_2_name: null,
+      division_tag_3_name: null,
+      default_tag_names: ["タグA"],
     };
-    const result = await updateUserMatcher(auth, matcher, { active: false });
+    const stored = {
+      ...editable,
+      id: 9,
+      user_name: "freee",
+      updated_at: "2026-07-01",
+    };
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => ({
+      ok: true,
+      json: async () =>
+        init?.method === "PUT"
+          ? { ...stored, ...JSON.parse(String(init.body)) }
+          : stored,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await updateUserMatcher(auth, 9, { active: false });
 
     expect(result.active).toBe(false);
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(String(url)).toContain("/user_matchers/9");
-    expect(JSON.parse(String(init?.body))).toMatchObject({
+    const [url, init] = fetchMock.mock.calls.at(-1) ?? [];
+    expect(String(url)).toContain("/user_matchers/9?company_id=11122591");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      ...editable,
       active: false,
-      act: 1,
     });
   });
 });

@@ -2,11 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getValidFreeeAuth } from "@/lib/freee/session-client";
-import {
-  getUserMatcherById,
-  updateUserMatcher,
-  type UserMatcher,
-} from "@/lib/freee/wallet";
+import { updateUserMatcher } from "@/lib/freee/wallet";
 
 export interface MatcherUpdateState {
   status: "idle" | "success" | "error";
@@ -22,8 +18,7 @@ export async function toggleMatcherActiveAction(
     return { status: "error", message: "freeeへ再連携してください。" };
   }
   try {
-    const matcher = await getUserMatcherById(auth, matcherId);
-    await updateUserMatcher(auth, matcher, { active });
+    await updateUserMatcher(auth, matcherId, { active });
     revalidatePath("/wallet-txns/rules");
     return {
       status: "success",
@@ -64,8 +59,7 @@ export async function updateMatcherFieldsAction(
   }
 
   try {
-    const matcher: UserMatcher = await getUserMatcherById(auth, matcherId);
-    await updateUserMatcher(auth, matcher, {
+    await updateUserMatcher(auth, matcherId, {
       description,
       accountItemName,
       taxName,

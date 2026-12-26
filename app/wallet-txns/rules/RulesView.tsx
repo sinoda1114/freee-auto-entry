@@ -12,6 +12,7 @@ import {
 } from "react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { PageShell } from "@/app/components/PageShell";
+import { notifyError } from "@/lib/ui/notify";
 import { useNotifyActionState } from "@/lib/ui/use-notify-action-state";
 import {
   resolveTaxNameForAccountItem,
@@ -56,7 +57,10 @@ function ToggleActiveButton({
     const next = !optimisticActive;
     startTransition(async () => {
       setOptimisticActive(next);
-      await toggleMatcherActiveAction(matcher.id, next);
+      const result = await toggleMatcherActiveAction(matcher.id, next);
+      if (result.status === "error") {
+        notifyError("ルールの状態を変更できませんでした", result.message);
+      }
     });
   };
 
