@@ -73,6 +73,7 @@ test("振込が無いときは登録できず、ノートに戻れる", async ({
   await bootstrapE2ESession(page);
   await openFromNote(page, 12345, BASE_NO + 3);
   await expect(page.getByText("何も登録していません")).toBeVisible();
+  await expect(page.getByText("毎朝お知らせします")).toBeVisible();
   await expect(page.getByRole("button", { name: "登録する" })).toHaveCount(0);
   await page.getByRole("button", { name: "出張手当ノートに戻る" }).click();
   await expect(page).toHaveURL(`${NOTE}/trips`);
