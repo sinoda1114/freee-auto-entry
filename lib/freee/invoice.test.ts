@@ -162,6 +162,51 @@ describe("createInvoice", () => {
     expect(body.invoice_number).toBe("0062608");
   });
 
+  it("does not reuse a number that is only on the second page of invoices", async () => {
+    const row = (id: number, invoiceNumber: string, billingDate: string) => ({
+      id,
+      company_id: 11040830,
+      invoice_number: invoiceNumber,
+      subject: "定例 保守",
+      billing_date: billingDate,
+      sending_status: "sent",
+      payment_status: "unsettled",
+      deal_status: "registered",
+      total_amount: 1000,
+      partner_id: 55,
+      partner_name: "サンプル取引先",
+      report_url: `https://example.com/${id}`,
+    });
+    const pages = [
+      Array.from({ length: 100 }, (_, i) => row(i + 1, `OLD-${i}`, "2020-01-31")),
+      [row(101, "0062608", "2026-08-01")],
+    ];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => ({
+      ok: true,
+      json: async () =>
+        init?.method === "POST"
+          ? { invoice: { id: 9, report_url: "https://example.com/9" } }
+          : {
+              invoices:
+                pages[Number(new URL(url).searchParams.get("offset")) / 100],
+            },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { createInvoiceResilient } = await import("./invoice");
+    await createInvoiceResilient(auth, {
+      billingDate: "2026-08-31",
+      partnerId: 55,
+      subject: "定例 8月分 保守",
+      lines: [
+        { description: "月次", quantity: 1, unitPrice: 1000, taxRate: 10 },
+      ],
+    });
+
+    const body = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+    expect(body.invoice_number).toBe("0062608-2");
+  });
+
   it("retries without invoice_number when auto-numbering forbids a supplied number", async () => {
     const fetchMock = vi
       .fn()

@@ -1,11 +1,8 @@
-/**
- * 現在の対象月を "YYYY-MM" 形式で返す。
- * テストで差し替えられるよう `now` を引数で受け取る。
- */
+import { formatTokyoMonth } from "@/lib/date";
+
+/** 現在の対象月（日本時間）を "YYYY-MM" 形式で返す。 */
 export function currentTargetMonth(now: Date = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
+  return formatTokyoMonth(now);
 }
 
 /** "YYYY-MM" → "YYYY年M月" */

@@ -225,6 +225,26 @@ export async function createInvoice(
   return { id: data.invoice.id, reportUrl: data.invoice.report_url };
 }
 
+/** 途中で失敗したら、そこまでの分を返す。一覧は古い順なので、1 ページ目だけでは新しい番号が抜ける。 */
+async function collectInvoicesForNumbering(
+  auth: FreeeAuth,
+  filters: Pick<GetInvoicesFilters, "partnerIds"> = {},
+): Promise<InvoiceSummary[]> {
+  const limit = 100;
+  const collected: InvoiceSummary[] = [];
+  try {
+    // freee は limit と offset の合計が 10,000 を超える指定を受け付けない。
+    for (let offset = 0; offset + limit <= 10_000; offset += limit) {
+      const page = await getInvoiceListPage(auth, { ...filters, offset, limit });
+      collected.push(...page.invoices);
+      if (page.fetchedCount < limit) break;
+    }
+  } catch {
+    return collected;
+  }
+  return collected;
+}
+
 /**
  * Create invoice with a traditional-style number by default (auto-numbering OFF).
  * If freee rejects a supplied number (auto-numbering ON), retry without it.
@@ -244,11 +264,9 @@ export async function createInvoiceResilient(
         billingDate: invoice.billingDate,
       }));
 
-    const partnerInvoices = await getInvoices(auth, {
-      offset: 0,
-      limit: 100,
+    const partnerInvoices = await collectInvoicesForNumbering(auth, {
       partnerIds: [input.partnerId],
-    }).catch(() => [] as InvoiceSummary[]);
+    });
     let hints = toHints(partnerInvoices);
 
     if (
@@ -258,11 +276,10 @@ export async function createInvoiceResilient(
         hints,
       })
     ) {
-      const companyInvoices = await getInvoices(auth, {
-        offset: 0,
-        limit: 100,
-      }).catch(() => partnerInvoices);
-      hints = toHints(companyInvoices);
+      const companyInvoices = await collectInvoicesForNumbering(auth);
+      hints = toHints(
+        companyInvoices.length > 0 ? companyInvoices : partnerInvoices,
+      );
     }
 
     invoiceNumber = generateInvoiceNumber({

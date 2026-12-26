@@ -1,3 +1,4 @@
+import { formatTokyoDate } from "@/lib/date";
 import type { InvoiceSummary } from "./invoice";
 
 export function sortInvoicesByBillingDateDesc(
@@ -17,16 +18,13 @@ export function billingDateWindowMonthsBack(
   monthsBack: number,
   now = new Date(),
 ): { startBillingDate: string; endBillingDate: string } {
-  const end = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-  const start = new Date(
-    Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - monthsBack, 1),
-  );
-  const toYmd = (value: Date) => value.toISOString().slice(0, 10);
+  const endBillingDate = formatTokyoDate(now);
+  const [year, month] = endBillingDate.split("-").map(Number);
   return {
-    startBillingDate: toYmd(start),
-    endBillingDate: toYmd(end),
+    startBillingDate: new Date(Date.UTC(year!, month! - 1 - monthsBack, 1))
+      .toISOString()
+      .slice(0, 10),
+    endBillingDate,
   };
 }
 
