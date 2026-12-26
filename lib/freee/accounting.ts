@@ -201,9 +201,21 @@ export async function getWalletables(auth: FreeeAuth): Promise<Walletable[]> {
   return data.walletables;
 }
 
+// 指定しないと freee は50件しか返さない。3000 は freee の上限。
+const PARTNERS_PAGE_LIMIT = 3000;
+
 export async function getPartners(auth: FreeeAuth): Promise<Partner[]> {
-  const data = await freeeFetch(auth, `/partners?company_id=${auth.companyId}`);
-  return data.partners;
+  const partners: Partner[] = [];
+  while (true) {
+    const data = (await freeeFetch(
+      auth,
+      `/partners?company_id=${auth.companyId}&limit=${PARTNERS_PAGE_LIMIT}&offset=${partners.length}`,
+    )) as { partners: Partner[] };
+    partners.push(...data.partners);
+    if (data.partners.length < PARTNERS_PAGE_LIMIT) {
+      return partners;
+    }
+  }
 }
 
 export async function createDeal(

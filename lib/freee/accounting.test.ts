@@ -221,6 +221,20 @@ describe("accounting API client", () => {
     expect(url).toContain("company_id=999");
   });
 
+  it("getPartners は freee の既定の50件で打ち切らず、全件を返す", async () => {
+    const all = Array.from({ length: 3001 }, (_, i) => ({ id: i + 1, name: `取引先${i + 1}` }));
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      const query = new URL(url).searchParams;
+      const offset = Number(query.get("offset") ?? 0);
+      const limit = Number(query.get("limit") ?? 50);
+      return { ok: true, json: async () => ({ partners: all.slice(offset, offset + limit) }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await getPartners(auth)).toHaveLength(3001);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("createDeal posts a deal with freee-mcp memo tag omitted when not provided", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
