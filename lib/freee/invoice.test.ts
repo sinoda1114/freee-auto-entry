@@ -137,6 +137,10 @@ describe("createInvoice", () => {
       })
       .mockResolvedValueOnce({
         ok: true,
+        json: async () => ({ invoices: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
         json: async () => ({
           invoice: {
             id: 9,
@@ -157,8 +161,8 @@ describe("createInvoice", () => {
     });
 
     expect(result.id).toBe(9);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const body = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const body = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string);
     expect(body.invoice_number).toBe("0062608");
   });
 
@@ -190,6 +194,52 @@ describe("createInvoice", () => {
               invoices:
                 pages[Number(new URL(url).searchParams.get("offset")) / 100],
             },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { createInvoiceResilient } = await import("./invoice");
+    await createInvoiceResilient(auth, {
+      billingDate: "2026-08-31",
+      partnerId: 55,
+      subject: "定例 8月分 保守",
+      lines: [
+        { description: "月次", quantity: 1, unitPrice: 1000, taxRate: 10 },
+      ],
+    });
+
+    const body = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+    expect(body.invoice_number).toBe("0062608-2");
+  });
+
+  it("does not reuse a number that another partner already uses", async () => {
+    const row = (partnerId: number, invoiceNumber: string) => ({
+      id: partnerId,
+      company_id: 11040830,
+      invoice_number: invoiceNumber,
+      subject: "定例 保守",
+      billing_date: "2026-07-31",
+      sending_status: "sent",
+      payment_status: "unsettled",
+      deal_status: "registered",
+      total_amount: 1000,
+      partner_id: partnerId,
+      partner_name: "サンプル取引先",
+      report_url: "https://example.com/1",
+    });
+    const all = [row(55, "0062607"), row(56, "0062608")];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => ({
+      ok: true,
+      json: async () => {
+        if (init?.method === "POST") {
+          return { invoice: { id: 9, report_url: "https://example.com/9" } };
+        }
+        const partner = new URL(url).searchParams.get("partner_ids");
+        return {
+          invoices: all.filter(
+            (r) => partner === null || String(r.partner_id) === partner,
+          ),
+        };
+      },
     }));
     vi.stubGlobal("fetch", fetchMock);
 

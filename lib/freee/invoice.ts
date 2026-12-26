@@ -264,30 +264,25 @@ export async function createInvoiceResilient(
         billingDate: invoice.billingDate,
       }));
 
-    const partnerInvoices = await collectInvoicesForNumbering(auth, {
-      partnerIds: [input.partnerId],
+    const [partnerInvoices, companyInvoices] = await Promise.all([
+      collectInvoicesForNumbering(auth, { partnerIds: [input.partnerId] }),
+      collectInvoicesForNumbering(auth),
+    ]);
+    const partnerHints = toHints(partnerInvoices);
+    const allHints = [...partnerHints, ...toHints(companyInvoices)];
+    const hasPartnerPrefix = inferInvoiceNumberPrefix({
+      partnerId: input.partnerId,
+      subject: input.subject,
+      hints: partnerHints,
     });
-    let hints = toHints(partnerInvoices);
-
-    if (
-      !inferInvoiceNumberPrefix({
-        partnerId: input.partnerId,
-        subject: input.subject,
-        hints,
-      })
-    ) {
-      const companyInvoices = await collectInvoicesForNumbering(auth);
-      hints = toHints(
-        companyInvoices.length > 0 ? companyInvoices : partnerInvoices,
-      );
-    }
 
     invoiceNumber = generateInvoiceNumber({
       billingDate: input.billingDate,
       partnerId: input.partnerId,
       subject: input.subject,
-      existingNumbers: hints.map((hint) => hint.invoiceNumber),
-      hints,
+      // 番号は事業所の中で重複できないので、他の取引先の番号も見る。
+      existingNumbers: allHints.map((hint) => hint.invoiceNumber),
+      hints: hasPartnerPrefix ? partnerHints : allHints,
     });
   }
 
