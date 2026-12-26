@@ -59,6 +59,8 @@ export async function ocrReceiptAction(formData: FormData): Promise<OcrActionRes
     return { status: "error", message: CLAUDE_UNSUPPORTED_RECEIPT_TYPE_MESSAGE };
   }
 
+  const storedReceiptId = Number(formData.get("receiptId"));
+  let receiptId = storedReceiptId > 0 ? storedReceiptId : undefined;
   try {
     const [accountItems, taxCodes] = await Promise.all([
       getAccountItems(auth),
@@ -67,12 +69,15 @@ export async function ocrReceiptAction(formData: FormData): Promise<OcrActionRes
 
     const arrayBuffer = await file.arrayBuffer();
 
-    const { id: receiptId } = await uploadReceipt(
-      auth,
-      arrayBuffer,
-      file.name,
-      mimeType,
-    );
+    if (receiptId === undefined) {
+      const uploaded = await uploadReceipt(
+        auth,
+        arrayBuffer,
+        file.name,
+        mimeType,
+      );
+      receiptId = uploaded.id;
+    }
 
     const imageBase64 = Buffer.from(arrayBuffer).toString("base64");
     const ocrResult = await extractReceiptOcr(
@@ -85,7 +90,14 @@ export async function ocrReceiptAction(formData: FormData): Promise<OcrActionRes
     return { status: "success", receiptId, ocrResult };
   } catch (error) {
     const message = error instanceof Error ? error.message : "不明なエラーです。";
-    return { status: "error", message };
+    if (receiptId === undefined) {
+      return { status: "error", message };
+    }
+    return {
+      status: "error",
+      receiptId,
+      message: `${message} 領収書は freee に保存済みです。手入力で登録すると添付されます。`,
+    };
   }
 }
 
@@ -96,6 +108,13 @@ export async function createExpenseAction(
   const auth = await getValidFreeeAuth();
   if (!auth) {
     return { status: "error", message: "freeeとの連携が切れています。再度ログインしてください。" };
+  }
+
+  if (String(formData.get("companyId") ?? "") !== auth.companyId) {
+    return {
+      status: "error",
+      message: "事業所が切り替わりました。画面を更新してください。",
+    };
   }
 
   const issueDate = String(formData.get("issueDate") ?? "");

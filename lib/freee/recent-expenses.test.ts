@@ -391,4 +391,30 @@ describe("listRecentRegisteredExpenses", () => {
       .map(dealOffset);
     expect(offsets).toEqual([0, 100]);
   });
+
+  it("reads the next pages even when a row on a full page is unreadable", async () => {
+    vi.stubEnv("E2E_TEST_MODE", "");
+    const fetchMock = vi.fn(async (url: unknown) => {
+      if (String(url).includes("/tags")) {
+        return jsonResponse({ tags: [{ id: 7, name: APP_MEMO_TAG_NAME }] });
+      }
+      return jsonResponse({
+        deals:
+          dealOffset(url) === 0
+            ? [
+                { id: "broken" },
+                ...Array.from({ length: 99 }, (_, index) =>
+                  deal({ id: index + 1 }),
+                ),
+              ]
+            : [deal({ id: 300, tagIds: [7] })],
+        meta: { total_count: 101 },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const rows = await listRecentRegisteredExpenses(auth, accountItems);
+
+    expect(rows.map((row) => row.id)).toEqual([300]);
+  });
 });

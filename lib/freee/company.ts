@@ -1,3 +1,4 @@
+import { formatTokyoDate } from "@/lib/date";
 import type { FreeeAuth } from "@/lib/freee/accounting";
 import { e2eOrgCodeForCompany, isE2ETestMode } from "@/lib/e2e/fixtures";
 
@@ -222,7 +223,7 @@ export async function getCompanyDetail(
 /** 取引登録可能な会計年度の日付範囲（未締め優先、当日を含む年度を優先） */
 export function resolveRegistrableDateRange(
   fiscalYears: FiscalYear[],
-  todayIsoDate: string = new Date().toISOString().slice(0, 10),
+  todayIsoDate: string = formatTokyoDate(),
 ): RegistrableDateRange | null {
   if (fiscalYears.length === 0) return null;
 

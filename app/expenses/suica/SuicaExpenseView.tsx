@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Autocomplete, AutocompleteItem, Button, Checkbox } from "@heroui/react";
 import NextLink from "next/link";
-import type { AccountItem, TaxCode } from "@/lib/freee/accounting";
+import { formatTokyoDate } from "@/lib/date";
+import {
+  resolveSelectableTax,
+  type AccountItem,
+  type TaxCode,
+} from "@/lib/freee/accounting";
 import { ProcessingStatus } from "@/app/components/ProcessingStatus";
 import { notifySuccess } from "@/lib/ui/notify";
 import {
@@ -50,6 +55,7 @@ export function SuicaExpenseView({
   taxCodes,
   defaultAccountItemId,
   defaultTaxCode,
+  companyId,
   dateRange = null,
   settleWithOfficerFunds,
 }: {
@@ -58,6 +64,7 @@ export function SuicaExpenseView({
   taxCodes: TaxCode[];
   defaultAccountItemId: number | null;
   defaultTaxCode: number | null;
+  companyId: string;
   dateRange?: RegistrableDateRange | null;
   settleWithOfficerFunds: boolean;
 }) {
@@ -154,7 +161,11 @@ export function SuicaExpenseView({
     const item = accountItems.find((a) => String(a.id) === value);
     setAccountInputValue(item?.name ?? "");
     if (item) {
-      const matched = taxCodes.find((t) => t.code === item.defaultTaxCode);
+      const matched = resolveSelectableTax(
+        item.defaultTaxCode,
+        taxCodes,
+        dateRange?.startDate ?? formatTokyoDate(),
+      );
       if (matched) setTaxCode(String(matched.code));
     }
   }
@@ -225,6 +236,7 @@ export function SuicaExpenseView({
           );
 
           const fd = new FormData();
+          fd.set("companyId", companyId);
           fd.set("encodedItems", encodedItems);
           fd.set("accountItemId", accountItemId);
           fd.set("taxCode", taxCode);

@@ -158,6 +158,65 @@ describe("ExpenseForm clipboard paste", () => {
   });
 });
 
+describe("ExpenseForm unhappy paths", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    URL.createObjectURL = vi.fn(() => "blob:receipt-preview");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it("defaults to today in Tokyo before 9:00, when UTC is still yesterday", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-07-31T15:30:00Z") });
+    try {
+      renderForm();
+      expect(screen.getByLabelText("発生日")).toHaveValue("2026-08-01");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the stored receipt when reading fails, and sends its id on retry", async () => {
+    ocrReceiptActionMock.mockResolvedValue({
+      status: "error",
+      message: "読み取り失敗",
+      receiptId: 42,
+    });
+    renderForm();
+    pasteOn(
+      document.body,
+      clipboardWith(new File(["png"], "shot.png", { type: "image/png" })),
+    );
+    expect(await screen.findByText("読み取り失敗")).toBeInTheDocument();
+    expect(document.querySelector('input[name="receiptId"]')).toHaveValue("42");
+
+    const retry = screen.getByRole("button", { name: "再読み取り" });
+    await waitFor(() => {
+      expect(retry).toBeEnabled();
+    });
+    fireEvent.click(retry);
+
+    await waitFor(() => {
+      expect(ocrReceiptActionMock).toHaveBeenCalledTimes(2);
+    });
+    const retried = ocrReceiptActionMock.mock.calls[1]?.[0] as FormData;
+    expect(retried.get("receiptId")).toBe("42");
+  });
+
+  it("says the result is unknown when the connection drops while registering", async () => {
+    createExpenseActionMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderForm();
+    fireEvent.submit(document.querySelector("form") as HTMLFormElement);
+
+    await waitFor(() => {
+      expect(notifyErrorMock).toHaveBeenCalledWith(
+        "登録できませんでした",
+        expect.stringContaining("登録できたか確認できませんでした"),
+      );
+    });
+  });
+});
+
 describe("ExpenseForm account clear", () => {
   beforeEach(() => {
     vi.clearAllMocks();

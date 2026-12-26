@@ -13,6 +13,7 @@ const ACCOUNTING_API_BASE = "https://api.freee.co.jp/api/1";
 const DEAL_PAGE_SIZE = 100;
 /** Suica の取引走査と同じ上限。これを超える取引は表示件数の対象外にする。 */
 const MAX_PAGES = 30;
+const PARALLEL_PAGES = 5;
 
 interface ListedDeal {
   id: number;
@@ -210,20 +211,21 @@ export async function listRecentRegisteredExpenses(
   // GET /api/1/deals は id 順ではない（issue_date 順）。
   // 先頭ページの id で走査方向を決めると、発生日が古い新規登録が窓の外に残る。
   // 画面へ返すのは limit 件だけ。走査ページ数は表示件数で増やさない。
-  const collected: ListedDeal[] = [];
-  let totalCount = Number.POSITIVE_INFINITY;
+  const firstPage = await fetchDealPage(auth, 0);
+  const collected = [...firstPage.deals];
+  const pageCount = Math.min(
+    MAX_PAGES,
+    Math.ceil(firstPage.totalCount / DEAL_PAGE_SIZE),
+  );
 
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const offset = page * DEAL_PAGE_SIZE;
-    if (offset >= totalCount) {
-      break;
-    }
-    const result = await fetchDealPage(auth, offset);
-    totalCount = result.totalCount;
-    collected.push(...result.deals);
-    if (result.deals.length < DEAL_PAGE_SIZE) {
-      break;
-    }
+  for (let page = 1; page < pageCount; page += PARALLEL_PAGES) {
+    const batch = await Promise.all(
+      Array.from(
+        { length: Math.min(PARALLEL_PAGES, pageCount - page) },
+        (_, index) => fetchDealPage(auth, (page + index) * DEAL_PAGE_SIZE),
+      ),
+    );
+    collected.push(...batch.flatMap((result) => result.deals));
   }
 
   return toRecentExpenses(

@@ -2,7 +2,12 @@ import Link from "next/link";
 import { AuthGate } from "@/app/components/AuthGate";
 import { PageHeader } from "@/app/components/PageHeader";
 import { PageShell } from "@/app/components/PageShell";
-import { getAccountItems, getTaxCodes } from "@/lib/freee/accounting";
+import { formatTokyoDate } from "@/lib/date";
+import {
+  getAccountItems,
+  getTaxCodes,
+  resolveSelectableTax,
+} from "@/lib/freee/accounting";
 import { usesOfficerFundsSettlement } from "@/lib/expenses/officer-funds";
 import {
   getCompanyDetail,
@@ -85,8 +90,11 @@ export default async function SuicaExpensePage({
   );
   const defaultTaxCode =
     defaultAccount != null
-      ? (taxCodes.find((t) => t.code === defaultAccount.defaultTaxCode)?.code ??
-        null)
+      ? (resolveSelectableTax(
+          defaultAccount.defaultTaxCode,
+          taxCodes,
+          dateRange?.startDate ?? formatTokyoDate(),
+        )?.code ?? null)
       : null;
 
   return (
@@ -112,6 +120,7 @@ export default async function SuicaExpensePage({
         taxCodes={taxCodes}
         defaultAccountItemId={defaultAccountItemId}
         defaultTaxCode={defaultTaxCode}
+        companyId={auth.companyId}
         dateRange={dateRange}
         settleWithOfficerFunds={usesOfficerFundsSettlement(
           companyDetail.orgCode,
