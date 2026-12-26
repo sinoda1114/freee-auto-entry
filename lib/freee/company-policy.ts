@@ -19,11 +19,6 @@ export function getExpenseCompanyIds(): string[] {
   );
 }
 
-/** @deprecated 複数事業所対応後は getExpenseCompanyIds を使う */
-export function getExpenseCompanyId(): string {
-  return getExpenseCompanyIds()[0] ?? DEFAULT_EXPENSE_COMPANY_IDS[0];
-}
-
 export function isExpenseCompany(companyId: string): boolean {
   return getExpenseCompanyIds().includes(String(companyId));
 }
