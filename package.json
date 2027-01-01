@@ -21,7 +21,7 @@
     "@libsql/client": "0.18.0",
     "@vercel/oidc": "6.0.1",
     "ai": "^5.0.0",
-    "framer-motion": "^12.23.24",
+    "framer-motion": "^15.0.3",
     "google-auth-library": "11.4.1",
     "iron-session": "8.0.4",
     "next": "16.5.1",
